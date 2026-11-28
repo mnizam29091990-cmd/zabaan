@@ -1,4 +1,5 @@
 import type { Language } from '@/types/deal';
+import { romanize } from '@/lib/transliterate';
 export const localeFor = (language: Language) => language === 'tenglish' ? 'te-IN' : 'hi-IN';
 let generation = 0;
 let activeAudio: HTMLAudioElement | null = null;
@@ -25,22 +26,24 @@ async function availableVoices(): Promise<SpeechSynthesisVoice[]> {
 }
 export function chooseVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | undefined {
  const native = voices.find(v => v.lang.toLowerCase().startsWith(locale.slice(0, 2)));
- return native ?? voices.find(v => locale.startsWith('te') ? /^(en|hi)[-_]in$/i.test(v.lang) : /^en[-_]in$/i.test(v.lang));
+ return native ?? voices.find(v => /^en[-_]in$/i.test(v.lang)) ?? voices.find(v => /^en(?:[-_]|$)/i.test(v.lang));
 }
-async function browserSpeech(text: string, locale: string, request: number) {
+async function browserSpeech(text: string, locale: string, request: number, fallback?: string) {
  if (!('speechSynthesis' in window) || request !== generation) return;
  const voices = await availableVoices(); if (request !== generation) return;
  const voice = chooseVoice(voices, locale);
- const utterance = new SpeechSynthesisUtterance(text);
- utterance.lang = locale; utterance.rate = 0.95;
+ const native = Boolean(voice?.lang.toLowerCase().startsWith(locale.slice(0, 2)));
+ // No native script reaches an English/default voice, including live names and dates.
+ const utterance = new SpeechSynthesisUtterance(native ? text : romanize(fallback ?? text));
+ utterance.lang = native ? locale : voice?.lang ?? 'en-IN'; utterance.rate = 0.95;
  if (voice) utterance.voice = voice;
  announce(voice?.lang.toLowerCase().startsWith(locale.slice(0, 2)) ? `Voice: ${locale.startsWith('te') ? 'Telugu' : 'Hindi'} (${locale})` : voice ? 'Voice: Indian TTS fallback' : 'Voice: Default TTS fallback');
  window.speechSynthesis.speak(utterance);
 }
-export async function speak(text: string, locale: string, _english?: string) {
- stopAudio(); await browserSpeech(text, locale, generation);
+export async function speak(text: string, locale: string, fallback?: string) {
+ stopAudio(); await browserSpeech(text, locale, generation, fallback);
 }
-export async function refereeAudio(id: string | undefined, native: string, _english: string, language: Language) {
+export async function refereeAudio(id: string | undefined, native: string, fallback: string, language: Language) {
  stopAudio(); const request = generation;
  if (id) {
   for (const path of [`/audio/${id}.mp3`, `/audio/${id}-followup.mp3`]) {
@@ -50,7 +53,7 @@ export async function refereeAudio(id: string | undefined, native: string, _engl
    catch { if (activeAudio === audio) activeAudio = null; }
   }
  }
- await browserSpeech(native, localeFor(language), request);
+ await browserSpeech(native, localeFor(language), request, fallback);
 }
 export async function confirmationChime() {
  const assets = import.meta.glob('/public/audio/zabaan-chime.mp3', { query: '?url', import: 'default' });

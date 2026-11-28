@@ -48,7 +48,10 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
   else if (/waterproof|civil work|వాటర్.?ప్రూఫ్/.test(text)) terms.trade = 'Civil Work';
   else if (/painting|పెయింటింగ్|पेंटिंग/.test(text)) terms.trade = 'Painting';
   const name = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|భయ్యా|भैया|mestri|మేస్త్రి|मिस्त्री|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
+  const commaName = transcript.match(/^\s*([\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+)?)\s*,/u)?.[1];
+  const excludedStarter = /^(?:total|advance|sorry|material|materials|hello|hi|please)\b/i;
   if (name) terms.contractorName = name.trim();
+  else if (commaName && !excludedStarter.test(commaName)) terms.contractorName = commaName.trim();
  }
  const scenario = demoScenarios.find(d => text.includes(normalizeSpeech(d.spoken).slice(0, 35)));
  if (scenario) terms.scope = scenario.id === 'vijayawada' ? 'Entire 2BHK · Asian Paints Apex painting' : scenario.id === 'guntur' ? 'Waterproofing · 2 bathrooms' : 'Entire 3BHK · Havells wiring & lights';

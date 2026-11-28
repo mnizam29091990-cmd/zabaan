@@ -49,11 +49,11 @@ describe('Multiscript spoken amounts', () => {
  it.each(['మీది', 'మీదే', 'నీదే', 'మెటీరియల్ తో', 'with material', 'included', 'आपका', 'तुम्हारा', 'मटेरियल के साथ'])('recognizes contractor: %s', input => expect(parseTranscript(input, 'Painting').materialOwner).toBe('Contractor'));
  it.each(['ఎల్లుండి', 'వచ్చే వారం', '5 రోజుల్లో లోపల', 'कल', 'परसों', 'अगले हफ्ते', '5 दिन तक', 'tomorrow', 'next week', '5 days lopala', 'by 28/11/2026'])('keeps an explicit deadline: %s', input => expect(parseTranscript(input, 'Painting').deadline).not.toBe(''));
  it('never treats boundary words alone as a completion date', () => expect(parseTranscript('లోపల lopala तक tak', 'Painting').deadline).toBe(''));
- it('extracts only names before honorifics, otherwise uses Local Contractor', () => {
+ it('extracts names before honorifics or a leading comma', () => {
   expect(parseTranscript('హలో నా మాట వినిపిస్తుందా', 'Painting').contractorName).toBe('Local Contractor');
   expect(parseTranscript('Ramesh Kumar garu, paint this house.', 'Painting').contractorName).toBe('Ramesh Kumar');
   expect(parseTranscript('రమేష్ గారు, పెయింటింగ్.', 'Painting').contractorName).toBe('రమేష్');
-  expect(parseTranscript('Ravi, plumbing.', 'Plumbing').contractorName).toBe('Local Contractor');
+  expect(parseTranscript('Ravi, plumbing.', 'Plumbing').contractorName).toBe('Ravi');
  });
 });
 describe('No-price and microphone guards', () => {

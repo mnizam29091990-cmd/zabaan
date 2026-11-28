@@ -1,5 +1,22 @@
 import { rupees, type DealTerms, type Language } from '@/types/deal';
 import { auditTerms } from '@/lib/rulesEngine';
+import { romanize } from '@/lib/transliterate';
+
+export function romanizedAuditPrompt(terms: DealTerms, language: Language): string {
+ const te = language === 'tenglish';
+ const prompts = {
+  math: te ? 'Total, advance mariyu balance spashtanga cheppandi. Payments motham total ki samananga undaali.' : 'Total, advance aur baaki rakam saaf batayein. Sabhi payments ka jod total ke barabar hona chahiye.',
+  materials: te ? 'Material kharchu evaru bharistharu, homeowner aa contractor aa? Dayachesi cheppandi.' : 'Material ka kharcha kaun dega, homeowner ya contractor? Kripya batayein.',
+  deadline: te ? 'Pani poorthi chese thedi cheppandi.' : 'Kaam poora karne ki tareekh batayein.',
+ };
+ return (te ? 'Oka nimisham andi. ' : 'Ek minute ji. ') + auditTerms(terms).filter(check => !check.passed).map(check => prompts[check.id]).join(' ');
+}
+
+export function romanizedAudioSummary(terms: DealTerms, language: Language): string {
+ const advance = terms.milestones.filter(m => m.id === 'advance').reduce((sum, m) => sum + m.amount, 0);
+ const balance = terms.milestones.filter(m => m.id !== 'advance').reduce((sum, m) => sum + m.amount, 0);
+ return romanize(`Zabaan locked. ${terms.contractorName} ${language === 'tenglish' ? 'cheyyalsina pani' : 'ka kaam'}: ${terms.scope}. Materials: ${terms.materialOwner ?? 'not specified'}. Finish by ${terms.deadline}. Total ${terms.totalAmount} rupees. Advance ${advance} rupees, balance ${balance} rupees.`);
+}
 export function nativeAuditPrompt(terms: DealTerms, language: Language): string {
  const te = language === 'tenglish';
  const prompts = { math: te ? 'మొత్తం ధర, అడ్వాన్స్ మరియు బ్యాలెన్స్ మొత్తాలు స్పష్టంగా చెప్పండి. చెల్లింపుల మొత్తం ధరతో సమానంగా ఉండాలి.' : 'कुल कीमत, एडवांस और बाकी रकम स्पष्ट बताएं। सभी भुगतान का जोड़ कुल कीमत के बराबर होना चाहिए।', materials: te ? 'మెటీరియల్ ఖర్చు ఎవరు భరిస్తారు, ఇంటి యజమాని లేదా కాంట్రాక్టర్? దయచేసి చెప్పండి.' : 'सामग्री का खर्च कौन देगा, घर के मालिक या ठेकेदार? कृपया बताएं।', deadline: te ? 'పని పూర్తి చేసే గడువు చెప్పండి.' : 'काम पूरा करने की तारीख बताएं।' };

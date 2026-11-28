@@ -20,15 +20,15 @@ describe('Native TTS and optional studio overrides', () => {
   const voices = [voice('en-US'), voice('en-IN'), voice('hi-IN'), voice('te-IN')];
   expect(chooseVoice(voices, 'te-IN')?.lang).toBe('te-IN'); expect(chooseVoice(voices, 'hi-IN')?.lang).toBe('hi-IN');
  });
- it('uses only Indian fallback voices before the browser default', () => {
-  expect(chooseVoice([voice('en-US'), voice('hi-IN')], 'te-IN')?.lang).toBe('hi-IN');
+ it('uses Indian English then any English voice rather than an unrelated native voice', () => {
+  expect(chooseVoice([voice('en-US'), voice('hi-IN')], 'te-IN')?.lang).toBe('en-US');
   expect(chooseVoice([voice('en-US'), voice('en-IN')], 'hi-IN')?.lang).toBe('en-IN');
-  expect(chooseVoice([voice('en-US')], 'te-IN')).toBeUndefined();
+  expect(chooseVoice([voice('en-US')], 'te-IN')?.lang).toBe('en-US');
  });
- it('keeps Telugu text, te-IN locale and 0.95 rate even with a Hindi fallback voice', async () => {
+ it('does not send Telugu text to an unrelated Hindi/default voice', async () => {
   const { output, cancel } = synthesis([voice('hi-IN')]);
   await speak('మెటీరియల్ ఖర్చు ఎవరు భరిస్తారు?', 'te-IN', 'Who pays for materials?');
-  expect(cancel).toHaveBeenCalled(); expect(output).toHaveBeenCalledWith(expect.objectContaining({ text: 'మెటీరియల్ ఖర్చు ఎవరు భరిస్తారు?', lang: 'te-IN', rate: 0.95 }));
+  expect(cancel).toHaveBeenCalled(); expect(output).toHaveBeenCalledWith(expect.objectContaining({ text: 'Who pays for materials?', lang: 'en-IN', rate: 0.95 }));
  });
  it('tries the requested studio MP3 first and falls back to native Hindi', async () => {
   const { output } = synthesis([voice('hi-IN')]); vi.stubGlobal('Audio', MissingAudio);

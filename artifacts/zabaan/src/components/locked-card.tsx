@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useZabaan } from '@/context/zabaan-context';
 import { sha256 } from '@/lib/cryptoHash';
-import { nativeSummary, nativeAudioSummary } from '@/lib/bilingual';
+import { nativeSummary, nativeAudioSummary, romanizedAudioSummary } from '@/lib/bilingual';
 import { VoiceIndicator } from '@/components/voice-indicator';
 import { englishSummary } from '@/lib/parser';
 import { refereeAudio } from '@/lib/audioEngine';
@@ -33,7 +33,7 @@ export function LockedCard() {
     <p className="text-sm leading-7">{native}</p>
     <div className="mt-4 rounded-md border bg-muted/40 p-3"><span className="text-[10px] font-semibold uppercase tracking-[1px] text-muted-foreground">Your words · verbatim</span><p className="mt-1.5 whitespace-pre-line break-words text-xs leading-5">{transcript}</p></div>
     <dl className="mt-4 space-y-3 border-t pt-4 text-xs">{[['Contractor', terms.contractorName], ['Work scope', displayScope(terms, transcript)], ['Materials owner', terms.materialOwner ?? 'Not specified'], ['Finish by', terms.deadline]].map(([label, value]) => <div key={label} className="grid grid-cols-[100px_1fr] gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="font-medium">{value}</dd></div>)}</dl>
-    <Button variant="outline" className="mt-5 h-auto min-h-10 w-full whitespace-normal py-2 text-xs" onClick={() => void refereeAudio(`${locked.id}-summary`, nativeAudioSummary(terms, language), englishSummary(terms), language)}><Volume2 />{telugu ? 'తెలుగులో వినండి / Listen in Telugu' : 'हिंदी में सुनें / Listen in Hindi'}</Button>
+    <Button variant="outline" className="mt-5 h-auto min-h-10 w-full whitespace-normal py-2 text-xs" onClick={() => void refereeAudio(`${locked.id}-summary`, nativeAudioSummary(terms, language), romanizedAudioSummary(terms, language), language)}><Volume2 />{telugu ? 'తెలుగులో వినండి / Listen in Telugu' : 'हिंदी में सुनें / Listen in Hindi'}</Button>
     <VoiceIndicator />
    </div>
    <section className="border-t bg-muted/40 p-5"><h3 className="text-sm font-bold">Milestone UPI Payment Tracker</h3><p className="mt-1 text-[10px] leading-4 text-muted-foreground">Payment status is marked by you, not verified by a bank.</p>
