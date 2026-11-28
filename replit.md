@@ -39,7 +39,10 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Zabaan must stay 100% client-side: no API keys, login, database, or required env vars (user guardrail for the hackathon Docker build).
+- Docker: `docker compose up --build` at repo root. Build stage is Debian amd64 because the lockfile only has linux-x64 glibc binaries for Tailwind/LightningCSS; runtime is node:22-alpine serving `dist/public` via zero-dependency `artifacts/zabaan/server/serve.mjs`.
+- Zabaan's `vite.config.ts` defaults PORT=3000 and BASE_PATH=/ and loads `@replit/*` plugins only in Replit dev sessions.
+- The SHA-256 payload keeps the raw ISO timestamp; IST formatting is display-only. Milestone payment status is outside the hashed payload.
 
 ## Product
 

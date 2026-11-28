@@ -9,7 +9,7 @@ import { isMicCheck } from '@/lib/rulesEngine';
 import { microphoneMessage, type Recognition, type SpeechWindow } from '@/lib/microphone';
 import { nativeAuditPrompt } from '@/lib/bilingual';
 import { toast } from 'sonner';
-import type { DealTerms, DemoScenario, Language, SavedDeal, Trade } from '@/types/deal';
+import type { DealTerms, DemoScenario, Language, PaymentStatus, SavedDeal, Trade } from '@/types/deal';
 const savedSchema = z.array(z.object({ id: z.string(), transcript: z.string(), timestamp: z.string(), hash: z.string(), payload: z.string(), language: z.enum(['tenglish', 'hinglish']), terms: z.object({ homeownerName: z.string(), contractorName: z.string(), trade: z.enum(['Painting', 'Plumbing', 'Electrical', 'Civil Work']), scope: z.string(), totalAmount: z.number(), materialOwner: z.enum(['Homeowner', 'Contractor', 'Split']).nullable(), deadline: z.string(), milestones: z.array(z.object({ id: z.string(), label: z.string(), amount: z.number(), status: z.enum(['Pending', 'Paid', 'Completed']) })) }) }));
 interface ZabaanState {
  language: Language; setLanguage: (value: Language) => void; trade: Trade; setTrade: (value: Trade) => void;
@@ -18,6 +18,7 @@ interface ZabaanState {
   embedded: boolean; micBlocked: boolean; liveTranscript: string;
  playDemo: (demo: DemoScenario) => void; applyFix: () => void; processText: (text: string) => void; startRecording: () => void; stopRecording: () => void;
  lockDeal: () => Promise<void>; newDeal: () => void; reopen: (deal: SavedDeal) => void; advanceMilestone: (id: string) => void;
+ setMilestoneStatus: (id: string, status: PaymentStatus) => boolean;
 }
 const ZabaanContext = createContext<ZabaanState | null>(null);
 const storageKey = 'zabaan-deals-v1';
@@ -93,7 +94,14 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   const next: SavedDeal = { ...locked, terms: { ...locked.terms, milestones: locked.terms.milestones.map(m => m.id !== id ? m : { ...m, status: m.status === 'Pending' ? 'Paid' : m.status === 'Paid' ? 'Completed' : 'Pending' }) } };
   if (persist(saved.map(deal => deal.id === next.id ? next : deal))) setLocked(next);
  }
-  return <ZabaanContext.Provider value={{ language, setLanguage, trade, setTrade, terms, transcript, english, demo, saved, locked, recording, speechAvailable, fallback, setFallback, error, busy, embedded, micBlocked, liveTranscript, playDemo, applyFix, processText, startRecording, stopRecording, lockDeal, newDeal, reopen, advanceMilestone }}>{children}</ZabaanContext.Provider>;
+ // Payment status is outside the hashed payload, so updating it never alters the proof.
+ function setMilestoneStatus(id: string, status: PaymentStatus): boolean {
+  if (!locked) return false;
+  const next: SavedDeal = { ...locked, terms: { ...locked.terms, milestones: locked.terms.milestones.map(m => m.id === id ? { ...m, status } : m) } };
+  if (!persist(saved.map(deal => deal.id === next.id ? next : deal))) return false;
+  setLocked(next); return true;
+ }
+  return <ZabaanContext.Provider value={{ language, setLanguage, trade, setTrade, terms, transcript, english, demo, saved, locked, recording, speechAvailable, fallback, setFallback, error, busy, embedded, micBlocked, liveTranscript, playDemo, applyFix, processText, startRecording, stopRecording, lockDeal, newDeal, reopen, advanceMilestone, setMilestoneStatus }}>{children}</ZabaanContext.Provider>;
 }
 export function useZabaan() { const context = useContext(ZabaanContext); if (!context) throw new Error('ZabaanProvider is required'); return context; }
 export { demoScenarios };

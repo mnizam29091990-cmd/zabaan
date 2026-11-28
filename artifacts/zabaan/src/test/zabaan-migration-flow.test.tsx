@@ -38,9 +38,14 @@ describe('Migrated agreement flow', () => {
     expect(screen.getByText('3/3 passed')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Both Parties Confirm/ }));
     await screen.findByRole('heading', { name: 'A promise, made solid.' });
+    fireEvent.click(screen.getByRole('button', { name: /^Verify Hash$/ }));
+    await screen.findByText('✓ Cryptographically verified on-device (0 bytes altered)');
+    expect(screen.getByText(/IST$/).textContent).toMatch(/^\d{2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (am|pm) IST$/i);
     fireEvent.click(screen.getByRole('button', { name: /Copy Hash & Verify/ }));
     await screen.findByText('Verified — payload matches the SHA-256 proof.');
     const original = JSON.parse(localStorage.getItem('zabaan-deals-v1')!);
+    // Raw ISO stays inside the hashed payload so verification is deterministic.
+    expect(original[0].payload).toContain(original[0].timestamp);
     expect(original).toHaveLength(1);
     expect(original[0].hash).toMatch(/^[a-f0-9]{64}$/);
     app.unmount();

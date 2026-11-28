@@ -1,0 +1,63 @@
+# Zabaan · మాట · ज़बान
+
+**Voice-first bilingual micro-contracts for India's informal workforce: speak a job deal in Telugu or Hinglish, and Zabaan audits it, locks it with a SHA-256 proof, and tracks UPI milestone payments, all on-device.**
+
+Built for the **Scaler × Wispr Flow "India Runs on Voice"** hackathon.
+
+---
+
+## Run it: one command
+
+```sh
+docker compose up --build
+```
+
+Then open **http://localhost:3000**.
+
+- **Zero API keys.** No OpenAI, no cloud speech, no payment gateway keys.
+- **Zero `.env` setup.** No environment variables are required.
+- **Zero login, zero backend, zero database.** Everything runs in the browser; deals are stored in `localStorage`.
+
+Works on Linux, Windows and macOS (Intel and Apple Silicon) with Docker Desktop or Docker Engine + Compose v2.
+
+> Live microphone input uses the browser's built-in Web Speech API. Use **Chrome or Edge** on `localhost` (or HTTPS). Microphone access is blocked on plain `http://` LAN IPs. The 1-tap demos work everywhere.
+
+---
+
+## 30-second judge walkthrough
+
+1. **Speak or tap.** On the home screen, tap a **1-Tap Job-Site Demo** (e.g. *Vijayawada painting*). You can also press the mic and say a deal in Telugu-English or Hinglish (e.g. *"Ramesh garu, 2BHK painting, total 22,000, advance 5,000"*).
+2. **Watch the audit catch the loophole.** The deterministic rules engine flags what's missing, such as who supplies materials or milestones that don't add up to the total. It reads the gap back to you in your language. **Lock stays disabled.**
+3. **Fix it with your voice.** Tap **Play 5-Sec Voice Fix**, or say the missing term. The audit turns **3/3 passed**.
+4. **Lock and prove it.** Tap **Both Parties Confirm**. On the Zabaan card:
+   - The lock time is shown in readable IST.
+   - Press **Verify Hash** to recompute SHA-256 on-device via `crypto.subtle` and see `✓ Cryptographically verified on-device (0 bytes altered)`.
+   - Press **Pay ₹… via UPI** on a milestone to get a **live UPI QR code**. Edit the UPI ID to your own, and the QR updates instantly. You can **Copy UPI ID**, **Open UPI App** on mobile, or **Mark Milestone Paid**.
+   - Press **Share on WhatsApp** for the bilingual receipt with timestamp and hash.
+
+---
+
+## What's under the hood
+
+| Piece | How |
+| --- | --- |
+| Voice capture | Browser Web Speech API (`te-IN` / `hi-IN`), with a text fallback |
+| Deal parsing + audit | Deterministic TypeScript rules engine with no LLM: same words always give the same result |
+| Proof | Canonical payload (raw ISO timestamp included) → SHA-256 via Web Crypto |
+| Payments | Standard `upi://pay` deep links + client-side QR (`qrcode.react`). Payment status is self-reported, not bank-verified |
+| Storage | `localStorage` only |
+| Stack | React 19, Vite, TanStack Router, Tailwind CSS, Vitest |
+
+## Development without Docker
+
+Requires Node.js 22+ and pnpm 10 (`corepack enable`).
+
+```sh
+pnpm install
+pnpm --filter @workspace/zabaan run dev       # dev server on http://localhost:3000
+pnpm --filter @workspace/zabaan test          # unit + flow tests
+pnpm --filter @workspace/zabaan run build     # production build → artifacts/zabaan/dist/public
+node artifacts/zabaan/server/serve.mjs        # serve the build on http://localhost:3000
+```
+
+The app lives in `artifacts/zabaan` inside a pnpm workspace.
