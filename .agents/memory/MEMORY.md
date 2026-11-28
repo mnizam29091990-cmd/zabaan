@@ -1,0 +1,1 @@
+- [Speech fallback language](speech-fallback.md) — English voices should speak English, not Romanized regional prompts.

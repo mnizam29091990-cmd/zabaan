@@ -16,6 +16,17 @@ function synthesis(voices: SpeechSynthesisVoice[]) {
 }
 afterEach(() => { stopAudio(); vi.unstubAllGlobals(); played.length = 0; vi.useRealTimers(); });
 describe('Native TTS and optional studio overrides', () => {
+ it.each(['te-IN', 'hi-IN'])('prefers quality native %s voices, retaining native text', async locale => {
+  for (const quality of ['Natural', 'Neural', 'Online', 'Google']) {
+   const premium = { ...voice(locale), name: `${quality} voice` };
+   const voices = [voice(locale), { ...voice('en-IN'), name: 'Google English' }, premium];
+   expect(chooseVoice(voices, locale)).toBe(premium);
+   const { output } = synthesis(voices);
+   const text = locale === 'te-IN' ? 'పని పూర్తి చేయండి.' : 'काम पूरा करें।';
+   await speak(text, locale, 'Please complete the work.');
+   expect(output).toHaveBeenCalledWith(expect.objectContaining({ text, voice: premium, lang: locale }));
+  }
+ });
  it('selects native voices ahead of other Indian voices', () => {
   const voices = [voice('en-US'), voice('en-IN'), voice('hi-IN'), voice('te-IN')];
   expect(chooseVoice(voices, 'te-IN')?.lang).toBe('te-IN'); expect(chooseVoice(voices, 'hi-IN')?.lang).toBe('hi-IN');

@@ -5,7 +5,7 @@ import { auditTerms, canLock, isMicCheck } from '@/lib/rulesEngine';
 import { demoScenarios } from '@/data/demoScenarios';
 import { VoiceIndicator } from '@/components/voice-indicator';
 import { refereeAudio } from '@/lib/audioEngine';
-import { nativeAuditPrompt, romanizedAuditPrompt } from '@/lib/bilingual';
+import { nativeAuditPrompt, englishAuditPrompt } from '@/lib/bilingual';
 import { rupees } from '@/types/deal';
 export function DealAudit() {
  const { terms, transcript, liveTranscript, english, demo, language, applyFix, startRecording, stopRecording, recording, lockDeal, busy, newDeal, setFallback, playDemo } = useZabaan();
@@ -36,7 +36,7 @@ export function DealAudit() {
    <h2 className="flex items-center gap-2 text-sm font-bold text-warning"><ShieldAlert className="size-5" />Loophole Caught <span className="ml-auto text-xs">{failures.length} {failures.length > 1 ? 'gaps' : 'gap'}</span></h2>
    <p className="mt-3 text-xs leading-6">{demo?.followup ?? failures.map(c => c.detail).join(' ')}</p>
    <p className="mt-2 text-xs leading-5 text-muted-foreground">{demo?.followupEnglish ?? 'Clarify the missing terms before you lock your deal.'}</p>
-   <Button variant="ghost" size="sm" className="mt-2 h-8 text-[10px]" onClick={() => void refereeAudio(demo?.id, demo ? (language === 'tenglish' ? demo.teSpeechText : demo.hiSpeechText) : nativeAuditPrompt(terms, language), romanizedAuditPrompt(terms, language), language)}><Volume2 />{language === 'tenglish' ? 'Listen in Telugu' : 'Listen in Hindi'}</Button>
+   <Button variant="ghost" size="sm" className="mt-2 h-8 text-[10px]" onClick={() => void refereeAudio(demo?.id, demo ? (language === 'tenglish' ? demo.teSpeechText : demo.hiSpeechText) : nativeAuditPrompt(terms, language), englishAuditPrompt(terms), language)}><Volume2 />{language === 'tenglish' ? 'Listen in Telugu' : 'Listen in Hindi'}</Button>
    <VoiceIndicator />
    <Button variant="outline" className="mt-4 h-10 w-full bg-card text-xs" onClick={recording ? stopRecording : startRecording}><Mic />{recording ? 'Stop & Check Detail' : 'Speak Missing Detail'}</Button>
    {demo && <Button className="mt-2 h-10 w-full text-xs" onClick={applyFix}><Play />Play 5-Sec Voice Fix</Button>}

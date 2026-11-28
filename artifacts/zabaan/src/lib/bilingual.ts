@@ -2,20 +2,27 @@ import { rupees, type DealTerms, type Language } from '@/types/deal';
 import { auditTerms } from '@/lib/rulesEngine';
 import { romanize } from '@/lib/transliterate';
 
-export function romanizedAuditPrompt(terms: DealTerms, language: Language): string {
- const te = language === 'tenglish';
+export function englishAuditPrompt(terms: DealTerms): string {
+ const sum = terms.milestones.reduce((total, milestone) => total + milestone.amount, 0);
  const prompts = {
-  math: te ? 'Total, advance mariyu balance spashtanga cheppandi. Payments motham total ki samananga undaali.' : 'Total, advance aur baaki rakam saaf batayein. Sabhi payments ka jod total ke barabar hona chahiye.',
-  materials: te ? 'Material kharchu evaru bharistharu, homeowner aa contractor aa? Dayachesi cheppandi.' : 'Material ka kharcha kaun dega, homeowner ya contractor? Kripya batayein.',
-  deadline: te ? 'Pani poorthi chese thedi cheppandi.' : 'Kaam poora karne ki tareekh batayein.',
+  math: terms.totalAmount <= 0 ? 'Please state the total price and payment milestones.' : terms.milestones.length === 0 ? `The total is ${terms.totalAmount} rupees. Please state the advance and balance payments.` : `The milestone payments add up to ${sum} rupees, but the total is ${terms.totalAmount} rupees. Please correct the payment amounts.`,
+  materials: 'Who will provide the materials, the homeowner or the contractor? Please confirm.',
+  deadline: 'Please state when the work must be completed.',
  };
- return (te ? 'Oka nimisham andi. ' : 'Ek minute ji. ') + auditTerms(terms).filter(check => !check.passed).map(check => prompts[check.id]).join(' ');
+ const failures = auditTerms(terms).filter(check => !check.passed);
+ return failures.length ? 'One moment. ' + failures.map(check => prompts[check.id]).join(' ') : 'All three checks passed. The agreement is ready to lock.';
 }
 
-export function romanizedAudioSummary(terms: DealTerms, language: Language): string {
+export function englishAudioSummary(terms: DealTerms): string {
  const advance = terms.milestones.filter(m => m.id === 'advance').reduce((sum, m) => sum + m.amount, 0);
  const balance = terms.milestones.filter(m => m.id !== 'advance').reduce((sum, m) => sum + m.amount, 0);
- return romanize(`Zabaan locked. ${terms.contractorName} ${language === 'tenglish' ? 'cheyyalsina pani' : 'ka kaam'}: ${terms.scope}. Materials: ${terms.materialOwner ?? 'not specified'}. Finish by ${terms.deadline}. Total ${terms.totalAmount} rupees. Advance ${advance} rupees, balance ${balance} rupees.`);
+ const materials = terms.materialOwner === 'Split' ? 'both parties' : terms.materialOwner?.toLowerCase() ?? 'not specified';
+ const days: Record<string, string> = {
+  'ఆదివారం': 'Sunday', 'సోమవారం': 'Monday', 'మంగళవారం': 'Tuesday', 'బుధవారం': 'Wednesday', 'గురువారం': 'Thursday', 'శుక్రవారం': 'Friday', 'శనివారం': 'Saturday',
+  'रविवार': 'Sunday', 'सोमवार': 'Monday', 'मंगलवार': 'Tuesday', 'बुधवार': 'Wednesday', 'गुरुवार': 'Thursday', 'शुक्रवार': 'Friday', 'शनिवार': 'Saturday',
+ };
+ const deadline = terms.deadline.replace(/[\u0c00-\u0c7f\u0900-\u097f]+/g, word => days[word] ?? word);
+ return romanize(`Zabaan locked. ${terms.contractorName} will complete ${terms.scope}. Materials by ${materials}. Finish by ${deadline}. Total ${terms.totalAmount} rupees. Advance ${advance} rupees, balance ${balance} rupees.`);
 }
 export function nativeAuditPrompt(terms: DealTerms, language: Language): string {
  const te = language === 'tenglish';

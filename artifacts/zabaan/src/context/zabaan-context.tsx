@@ -7,7 +7,7 @@ import { canonicalPayload, sha256 } from '@/lib/cryptoHash';
 import { confirmationChime, localeFor, refereeAudio, speak, stopAudio } from '@/lib/audioEngine';
 import { isMicCheck } from '@/lib/rulesEngine';
 import { microphoneMessage, type Recognition, type SpeechWindow } from '@/lib/microphone';
-import { nativeAuditPrompt, romanizedAuditPrompt } from '@/lib/bilingual';
+import { nativeAuditPrompt, englishAuditPrompt } from '@/lib/bilingual';
 import { toast } from 'sonner';
 import type { DealTerms, DemoScenario, Language, PaymentStatus, SavedDeal, Trade } from '@/types/deal';
 const savedSchema = z.array(z.object({ id: z.string(), transcript: z.string(), timestamp: z.string(), hash: z.string(), payload: z.string(), language: z.enum(['tenglish', 'hinglish']), terms: z.object({ homeownerName: z.string(), contractorName: z.string(), trade: z.enum(['Painting', 'Plumbing', 'Electrical', 'Civil Work']), scope: z.string(), totalAmount: z.number(), materialOwner: z.enum(['Homeowner', 'Contractor', 'Split']).nullable(), deadline: z.string(), milestones: z.array(z.object({ id: z.string(), label: z.string(), amount: z.number(), status: z.enum(['Pending', 'Paid', 'Completed']) })) }) }));
@@ -41,7 +41,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
  }
  function auditPrompt(next: DealTerms, scenario?: DemoScenario) {
    if (canLock(next) || isMicCheck(next)) return;
-    void refereeAudio(scenario?.id, scenario ? (language === 'tenglish' ? scenario.teSpeechText : scenario.hiSpeechText) : nativeAuditPrompt(next, language), romanizedAuditPrompt(next, language), language);
+    void refereeAudio(scenario?.id, scenario ? (language === 'tenglish' ? scenario.teSpeechText : scenario.hiSpeechText) : nativeAuditPrompt(next, language), englishAuditPrompt(next), language);
  }
  function processText(text: string) {
   if (!text.trim()) return;
@@ -53,12 +53,12 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
    abortRecording(); stopAudio(); setLocked(null); setLanguage(scenario.language); setTrade(scenario.trade); setDemo(scenario);
   setTranscript(scenario.spoken); setEnglish(scenario.english); setError('');
   const next = parseTranscript(scenario.spoken, scenario.trade); setTerms(next);
-    void refereeAudio(scenario.id, scenario.language === 'tenglish' ? scenario.teSpeechText : scenario.hiSpeechText, romanizedAuditPrompt(next, scenario.language), scenario.language);
+    void refereeAudio(scenario.id, scenario.language === 'tenglish' ? scenario.teSpeechText : scenario.hiSpeechText, englishAuditPrompt(next), scenario.language);
  }
  function applyFix() {
   if (!demo || !terms) return;
   const next = parseTranscript(demo.fix, trade, terms); setTerms(next); setTranscript(previous => `${previous}\n${demo.fix}`); setEnglish(demo.fixEnglish);
-   void speak(language === 'tenglish' ? demo.teFixText : demo.hiFixText, localeFor(language)); auditPrompt(next);
+   void speak(language === 'tenglish' ? demo.teFixText : demo.hiFixText, localeFor(language), demo.fixEnglish); auditPrompt(next);
  }
  function stopRecording() { recognition.current?.stop(); }
  function startRecording() {

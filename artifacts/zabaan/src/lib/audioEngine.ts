@@ -25,7 +25,8 @@ async function availableVoices(): Promise<SpeechSynthesisVoice[]> {
  });
 }
 export function chooseVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | undefined {
- const native = voices.find(v => v.lang.toLowerCase().startsWith(locale.slice(0, 2)));
+ const matches = voices.filter(v => v.lang.toLowerCase().split(/[-_]/)[0] === locale.slice(0, 2));
+ const native = matches.find(v => /natural|neural|online|google/i.test(v.name)) ?? matches[0];
  return native ?? voices.find(v => /^en[-_]in$/i.test(v.lang)) ?? voices.find(v => /^en(?:[-_]|$)/i.test(v.lang));
 }
 async function browserSpeech(text: string, locale: string, request: number, fallback?: string) {
@@ -37,7 +38,7 @@ async function browserSpeech(text: string, locale: string, request: number, fall
  const utterance = new SpeechSynthesisUtterance(native ? text : romanize(fallback ?? text));
  utterance.lang = native ? locale : voice?.lang ?? 'en-IN'; utterance.rate = 0.95;
  if (voice) utterance.voice = voice;
- announce(voice?.lang.toLowerCase().startsWith(locale.slice(0, 2)) ? `Voice: ${locale.startsWith('te') ? 'Telugu' : 'Hindi'} (${locale})` : voice ? 'Voice: Indian TTS fallback' : 'Voice: Default TTS fallback');
+ announce(native ? `Voice: ${locale.startsWith('te') ? 'Telugu' : 'Hindi'} (${locale})` : 'English audio fallback (use Edge or mobile for native Telugu/Hindi voice)');
  window.speechSynthesis.speak(utterance);
 }
 export async function speak(text: string, locale: string, fallback?: string) {
