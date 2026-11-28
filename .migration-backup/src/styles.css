@@ -1,0 +1,60 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@source "../src";
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+ --font-sans: 'DM Sans', 'Noto Sans Telugu', sans-serif;
+ --font-display: 'Manrope', 'Noto Sans Telugu', sans-serif;
+ --font-mono: 'JetBrains Mono', monospace;
+ --color-background: var(--background); --color-foreground: var(--foreground);
+ --color-card: var(--card); --color-card-foreground: var(--foreground);
+ --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+ --color-secondary: var(--secondary); --color-secondary-foreground: var(--foreground);
+ --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+ --color-accent: var(--accent); --color-accent-foreground: var(--primary);
+ --color-border: var(--border); --color-input: var(--border); --color-ring: var(--primary);
+ --color-popover: var(--card); --color-popover-foreground: var(--foreground);
+ --color-destructive: var(--destructive); --color-destructive-foreground: var(--primary-foreground);
+ --color-warning: var(--warning); --color-warning-soft: var(--warning-soft);
+ --color-canvas: var(--canvas); --color-overlay: var(--overlay);
+ --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px; --radius-xl: 12px; --radius-2xl: 16px;
+}
+:root {
+ --background: oklch(0.978 0.005 75); --foreground: oklch(0.208 0.042 265.8);
+ --card: oklch(1 0 0); --primary: oklch(0.52 0.12 163); --primary-foreground: oklch(1 0 0);
+ --secondary: oklch(0.946 0.006 75); --muted: oklch(0.956 0.005 75); --muted-foreground: oklch(0.49 0.017 260);
+ --accent: oklch(0.95 0.028 165); --border: oklch(0.9 0.009 85);
+ --warning: oklch(0.58 0.15 65); --warning-soft: oklch(0.97 0.035 80); --destructive: oklch(0.56 0.19 26);
+ --canvas: oklch(0.93 0.007 95); --overlay: oklch(0.2 0.025 260 / 45%);
+ --shadow-frame: 0 16px 80px oklch(0.2 0.025 260 / 8%);
+ --shadow-mic: 0 10px 24px oklch(0.52 0.12 163 / 20%), inset 0 2px 0 oklch(1 0 0 / 14%);
+}
+@layer base {
+ * { border-color: var(--border); }
+ body { margin: 0; background: var(--canvas); color: var(--foreground); font-family: var(--font-sans); }
+ button, a { -webkit-tap-highlight-color: transparent; }
+ h1, h2, h3 { font-family: var(--font-display); }
+ ::selection { background: var(--accent); }
+}
+.app-frame { max-width: 448px; min-height: 100dvh; margin-inline: auto; background: var(--background); box-shadow: var(--shadow-frame); }
+.brand-symbol { width: 32px; height: 32px; display: grid; place-items: center; background: var(--primary); color: var(--primary-foreground); border-radius: 9px 9px 9px 2px; }
+.mic-area { display: grid; place-items: center; height: 196px; position: relative; }
+.mic-orbit { position: absolute; width: 184px; height: 184px; border-radius: 50%; border: 1px solid var(--border); background: radial-gradient(circle, var(--accent) 0%, var(--accent) 50%, transparent 51%); }
+.mic-orbit::after { content: ''; position: absolute; inset: 14px; border: 1px dashed color-mix(in oklch, var(--primary) 25%, transparent); border-radius: 50%; }
+.mic-button { width: 112px; height: 112px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-mic); z-index: 1; touch-action: none; user-select: none; }
+.mic-button svg { width: 36px; height: 36px; stroke-width: 1.7; }
+.mic-button:hover { background: color-mix(in oklch, var(--primary) 92%, var(--foreground)); }
+.recording .mic-orbit { animation: pulse-record 1.2s ease-out infinite; border-color: var(--primary); }
+.recording .mic-orbit::after { animation: pulse-record 1.2s ease-out .3s infinite; }
+.voice-tick { width: 3px; border-radius: 3px; background: var(--primary); height: 10px; }
+.voice-tick:nth-child(2n) { height: 18px; } .voice-tick:nth-child(3n) { height: 25px; }
+.recording .voice-tick { animation: voice-wave .6s ease-in-out infinite alternate; }
+.recording .voice-tick:nth-child(2n) { animation-delay: .2s; }
+.demo-tile { width: 220px; min-width: 220px; text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 15px; white-space: normal; height: 129px; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; }
+.demo-tile:hover { border-color: var(--primary); background: var(--card); }
+.demo-strip { scrollbar-width: none; } .demo-strip::-webkit-scrollbar { display: none; }
+.contract-card { border: 1px solid var(--border); background: var(--card); border-radius: 8px; overflow: hidden; }
+.proof-code { overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--font-mono); font-size: 11px; }
+@keyframes pulse-record { 0% { transform: scale(.93); opacity: 1; } 100% { transform: scale(1.15); opacity: .15; } }
+@keyframes voice-wave { to { transform: scaleY(.4); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Zabaan"
+description = "A bilingual voice-first deal auditor that helps people review offers, compare scenarios, and understand deal risks."
+version = "1.0.0"
+id = "artifacts/zabaan"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25954
+
+[services.development]
+run = "pnpm --filter @workspace/zabaan run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/zabaan", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/zabaan/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25954"
+BASE_PATH = "/"

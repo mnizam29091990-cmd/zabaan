@@ -1,0 +1,14 @@
+const telugu = ['సున్నా', 'ఒకటి', 'రెండు', 'మూడు', 'నాలుగు', 'ఐదు', 'ఆరు', 'ఏడు', 'ఎనిమిది', 'తొమ్మిది', 'పది', 'పదకొండు', 'పన్నెండు', 'పదమూడు', 'పద్నాలుగు', 'పదిహేను', 'పదహారు', 'పదిహేడు', 'పద్దెనిమిది', 'పంతొమ్మిది', 'ఇరవై'];
+const hindi = ['शून्य', 'एक', 'दो', 'तीन', 'चार', 'पांच', 'छह', 'सात', 'आठ', 'नौ', 'दस', 'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस', 'बीस'];
+const english = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const roman = ['sunna', 'okati', 'rendu', 'moodu', 'nalugu', 'aidhu', 'aaru', 'edu', 'enimidi', 'tommidi', 'padhi'];
+const words: Record<string, number> = { 'ఇరవై రెండు': 22, 'ఇరవై ఒకటి': 21, 'ఇరవై ఐదు': 25, 'ముప్పై ఐదు': 35, 'twenty two': 22, 'thirty five': 35, 'twenty five': 25, 'పదెనిమిది': 18, 'పద్దెనిమిది': 18, 'పద్నెనిమిది': 18, 'పధ్నాలుగు': 14, 'పద్నాలుగు': 14, 'ముప్పై': 30, 'నలభై': 40, 'యాభై': 50, 'వంద': 100, 'पाँच': 5, 'छः': 6, 'छे': 6, 'बाईस': 22, 'पच्चीस': 25, 'पैंतीस': 35, 'तीस': 30, 'चालीस': 40, 'पचास': 50, 'सौ': 100, 'ఒక': 1, 'aidu': 5, 'padi': 10, 'paanch': 5, 'panch': 5, 'das': 10, 'ek': 1 };
+[telugu, hindi, english, roman].forEach(list => list.forEach((word, value) => { words[word] = value; }));
+const wordPattern = new RegExp(`(?<![\\p{L}\\p{M}])(?:${Object.keys(words).sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{M}])`, 'gu');
+const units = '(?:వేలను|వేలకు|వేలు|వేల|వెయ్యి|వేయి|वेలు|हज़ार|हजार|हज़ार|hazaar|hazar|thousand|velu|veylu|k|లక్షలు|లక్ష|लाख|lakhs?|lacs?)';
+export function normalizeSpeech(text: string): string {
+ let normalized = text.toLowerCase().replace(/[౦-౯]/g, c => String(c.charCodeAt(0) - 0x0c66)).replace(/[०-९]/g, c => String(c.charCodeAt(0) - 0x0966)).replace(/(?<=\d),(?=\d)/g, '').replace(/₹/g, ' ');
+ normalized = normalized.replace(wordPattern, word => String(words[word]));
+ normalized = normalized.replace(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${units})(?![\\p{L}\\p{M}])`, 'gu'), (_, value: string, unit: string) => String(Number(value) * (/లక్ష|लाख|lakh|lac/.test(unit) ? 100000 : 1000)));
+ return normalized.replace(/వెయ్యి|వేయి/g, '1000');
+}

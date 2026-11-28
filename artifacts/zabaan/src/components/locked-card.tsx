@@ -1,0 +1,40 @@
+import { useState } from 'react';
+import { Check, CheckCheck, Copy, ExternalLink, Fingerprint, MessageCircle, Plus, ShieldCheck, Volume2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { useZabaan } from '@/context/zabaan-context';
+import { sha256 } from '@/lib/cryptoHash';
+import { nativeSummary, nativeAudioSummary } from '@/lib/bilingual';
+import { VoiceIndicator } from '@/components/voice-indicator';
+import { englishSummary } from '@/lib/parser';
+import { refereeAudio } from '@/lib/audioEngine';
+import { rupees } from '@/types/deal';
+export function LockedCard() {
+ const { locked, newDeal, advanceMilestone } = useZabaan(); const [proofOpen, setProofOpen] = useState(false); const [verification, setVerification] = useState(''); const [copied, setCopied] = useState(false);
+ if (!locked) return null;
+ const { terms, timestamp, language, hash, payload } = locked; const telugu = language === 'tenglish';
+ const native = nativeSummary(terms, language);
+ const whatsapp = `ZABAAN LOCKED | ${telugu ? 'మాట ఖరారు' : 'ज़बान पक्की'}\n\n${native}\n\n${englishSummary(terms)}\n\n${terms.milestones.map(m => `${m.label}: ${rupees(m.amount)}`).join('\n')}\n\nLocked: ${timestamp}\nSHA-256: ${hash}`;
+ async function verify() { try { setVerification(await sha256(payload) === hash ? 'Verified — payload matches the SHA-256 proof.' : 'Mismatch — the payload does not match.'); } catch { setVerification('Verification unavailable in this browser.'); } }
+ async function copy() { try { await navigator.clipboard.writeText(`${hash}\n${payload}`); setCopied(true); } catch { setVerification('Clipboard unavailable. Select and copy the proof below.'); } }
+ return <main className="px-5 pb-5 pt-6">
+  <div className="mb-5 text-center"><div className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-accent text-primary"><CheckCheck className="size-6" /></div><h1 className="text-2xl font-extrabold">A promise, made solid.</h1><p className="mt-2 text-xs text-muted-foreground">Saved on your device. Ready to share.</p></div>
+  <article className="contract-card">
+   <header className="bg-primary p-5 text-primary-foreground"><div className="flex items-center gap-2"><ShieldCheck className="size-5" /><h2 className="text-[13px] font-bold">ZABAAN LOCKED | {telugu ? 'మాట ఖరారు' : 'ज़बान पक्की'}</h2></div><p className="mt-2 text-[10px] opacity-80">{new Date(timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })} IST</p><Button variant="proof" size="sm" className="mt-3 text-[10px]" onClick={() => { setProofOpen(true); void verify(); }}><Fingerprint className="size-3" />{hash.slice(0, 14)}… <Copy className="size-3" /><span className="sr-only">Copy Hash & Verify</span></Button></header>
+   <div className="p-5"><div className="flex items-center justify-between"><span className="text-[10px] uppercase tracking-[1px] text-muted-foreground">{terms.trade} contract</span><span className="rounded-full bg-accent px-2 py-1 text-[9px] font-semibold text-primary">3/3 VERIFIED</span></div>
+    <div className="my-4 border-b pb-4"><span className="text-xs text-muted-foreground">Total value · {telugu ? 'మొత్తం' : 'कुल राशि'}</span><p className="mt-1 font-display text-[32px] font-extrabold">{rupees(terms.totalAmount)}</p></div>
+    <p className="text-sm leading-7">{native}</p>
+    <dl className="mt-4 space-y-3 border-t pt-4 text-xs">{[['Contractor', terms.contractorName], ['Work scope', terms.scope], ['Materials owner', terms.materialOwner ?? 'Not specified'], ['Finish by', terms.deadline]].map(([label, value]) => <div key={label} className="grid grid-cols-[100px_1fr] gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="font-medium">{value}</dd></div>)}</dl>
+    <Button variant="outline" className="mt-5 h-auto min-h-10 w-full whitespace-normal py-2 text-xs" onClick={() => void refereeAudio(`${locked.id}-summary`, nativeAudioSummary(terms, language), englishSummary(terms), language)}><Volume2 />{telugu ? 'తెలుగులో వినండి / Listen in Telugu' : 'हिंदी में सुनें / Listen in Hindi'}</Button>
+    <VoiceIndicator />
+   </div>
+   <section className="border-t bg-muted/40 p-5"><h3 className="text-sm font-bold">Milestone UPI Payment Tracker</h3><p className="mt-1 text-[10px] leading-4 text-muted-foreground">Payment status is marked by you, not verified by a bank.</p>
+    <div className="mt-4 space-y-4">{terms.milestones.map((milestone, i) => <div key={milestone.id} className="border-b pb-4 last:border-0 last:pb-0"><div className="flex items-center gap-3"><span className={`grid size-7 shrink-0 place-items-center rounded-full text-[10px] ${milestone.status === 'Completed' ? 'bg-accent text-primary' : 'border bg-card text-muted-foreground'}`}>{milestone.status === 'Completed' ? <Check className="size-3" /> : `0${i + 1}`}</span><div className="min-w-0 flex-1"><h4 className="text-xs font-semibold">{milestone.label}</h4><p className="mt-0.5 text-sm font-bold">{rupees(milestone.amount)}</p></div><Button variant={milestone.status === 'Pending' ? 'secondary' : 'soft'} size="sm" className="h-7 rounded-full text-[10px]" onClick={() => advanceMilestone(milestone.id)} aria-label={`Change ${milestone.label} status: ${milestone.status}`}>{milestone.status}</Button></div><Button variant="outline" size="sm" className="ml-10 mt-2 h-8 text-[10px]" asChild><a href={`upi://pay?${new URLSearchParams({ pa: 'mestri@upi', pn: terms.contractorName, am: String(milestone.amount), cu: 'INR', tn: `Zabaan-${milestone.label}` })}`}>Pay {rupees(milestone.amount)} via UPI <ExternalLink className="size-3" /></a></Button></div>)}</div>
+    <p className="mt-4 text-[9px] leading-4 text-muted-foreground">Demo UPI ID: mestri@upi. Verify the recipient in your UPI app before paying.</p>
+   </section>
+  </article>
+  <Button className="mt-5 h-12 w-full" asChild><a href={`https://wa.me/?text=${encodeURIComponent(whatsapp)}`} target="_blank" rel="noreferrer"><MessageCircle /> Share on WhatsApp</a></Button>
+  <Button variant="outline" className="mt-2 h-11 w-full" onClick={newDeal}><Plus />New Deal</Button>
+  <Dialog open={proofOpen} onOpenChange={setProofOpen}><DialogContent className="max-h-[85dvh] w-[calc(100%-32px)] overflow-y-auto rounded-lg"><DialogTitle>Copy Hash & Verify</DialogTitle><DialogDescription>Your immutable agreement and its genuine SHA-256 proof. Payment tracking does not change the original agreement.</DialogDescription><p className="text-xs font-medium text-primary">{verification}</p><code className="proof-code rounded border bg-card p-3">{hash}</code><Button variant="outline" onClick={() => void copy()}><Copy />{copied ? 'Copied hash & payload' : 'Copy hash & payload'}</Button><details><summary className="cursor-pointer text-xs font-semibold">Canonical agreement payload</summary><pre className="proof-code mt-3 rounded border bg-card p-3">{payload}</pre></details></DialogContent></Dialog>
+ </main>;
+}
