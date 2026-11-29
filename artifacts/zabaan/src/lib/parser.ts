@@ -1,76 +1,91 @@
 import type { DealTerms, MaterialOwner, Milestone, Trade } from '@/types/deal';
 import { demoScenarios } from '@/data/demoScenarios';
 import { normalizeSpeech } from '@/lib/spoken-numbers';
+import { moneyMentions } from '@/lib/money';
 export { normalizeSpeech } from '@/lib/spoken-numbers';
-const totalCue = /total|final|మొత్తం|టోటల్|ఫైనల్|कुल|फाइनल/;
-const cues = /total|మొత్తం|టోటల్|कुल|advance|అడ్వాన్స్|ముందుగా|ఇప్పుడు|एडवांस|अडवांस|अग्रिम|अभी|balance|remaining|final|ఫైనల్|फाइनल|బ్యాలెన్స్|మిగిలిన|అయ్యాక|బాకీ|बाकी|खत्म|अंत|after completion|completion|finish|work ayyaka|taruvatha|వైరింగ్\s*తర్వాత|వైరింగ్|వైరింగ్\s*అయ్యాక|తర్వాత|after wiring|wiring ke baad|wiring|वायरिंग\s*के\s*बाद|वायरिंग|పుట్టీ\s*తర్వాత|పుట్టీ|after|बाद|बीच/g;
+// Parse-only provenance: inferred values may be recalculated; explicit values never are.
+// This is deliberately not serialized into the immutable agreement/hash or localStorage.
+interface Evidence { inferredTotal: boolean; inferred: Set<string>; percent?: number }
+const evidence = new WeakMap<DealTerms, Evidence>();
+function contractorName(transcript: string): string | undefined {
+ const honorific = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|bhai|anna|ji|భయ్యా|भैया|mestri|మేస్త్రి|मिस्त्री|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
+ const comma = transcript.match(/^\s*([\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+)?)\s*,/u)?.[1];
+ const preposition = transcript.match(/\b(?:to|with|for)\s+([\p{L}\p{M}]+)/iu)?.[1];
+ const excluded = /^(?:total|advance|balance|sorry|material|materials|hello|hi|please|actually|contractor|homeowner|owner|client|painting|plumbing|waterproofing|labour|labor|the|a)\b/i;
+ for (const candidate of [honorific, comma, preposition]) {
+  const name = candidate?.replace(/^(?:to|with|for)\s+/i, '').trim();
+  if (name && !excluded.test(name)) return name;
+ }
+ return undefined;
+}
 function owner(text: string): MaterialOwner | null {
  if (/material.{0,25}(split|share|both)|ఇద్దరం|दोनों/.test(text)) return 'Split';
- if (/maadhi|maade|\bmemu\b|మాది|మాదే|మాదె|మేము|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|సిర్ఫ్|సామగ్రి మాది|\bhomeowner\b|\bowner\b|we (provide|supply) materials|hum denge|हम देंगे|हमारा|मेरा|सिर्फ लेबर/.test(text)) return 'Homeowner';
- if (/needhe|meedhe|మీది|మీదే|నీదే|మెటీరియల్ తో|with materials?|included|contractor (provides|includes|supplies)|aapka|tumhara|आपका|तुम्हारा|मटेरियल के साथ|material.{0,25}(contractor|you provide)/.test(text)) return 'Contractor';
+ if (/maadhi|maade|\bmemu\b|nenu isthanu|మాది|మాదే|మాదె|మేము|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|సిర్ఫ్|సామగ్రి మాది|\bhomeowner\b|\bowner\b|\bclient\b|\bmera\b|\bhamara\b|without materials?|we (provide|supply) materials|hum denge|हम देंगे|हमारा|मेरा|सिर्फ लेबर/.test(text)) return 'Homeowner';
+ if (/needhe|meedhe|మీది|మీదే|నీదే|మెటీరియల్ తో|with materials?|including materials?|included|\bcontractor\b|aapka|tumhara|आपका|तुम्हारा|मटेरियल के साथ|material ke saath|material.{0,25}(contractor|you provide)/.test(text)) return 'Contractor';
  return null;
 }
 function deadline(text: string): string {
- const match = text.match(/(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:evening|morning|afternoon))?|tomorrow|next week|\d+\s*(?:days|weeks)(?:\s*(?:lopala|tak))?|(?:by|before|finish by|deadline)\s+\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?|(?:వచ్చే\s+)?(?:సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం|ఆదివారం)(?:\s*(?:సాయంత్రం|ఉదయం))?|ఎల్లుండి|రేపు|వచ్చే వారం|\d+\s*రోజుల్లో(?:\s*లోపల)?|(?:अगले\s+)?(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार)(?:\s*(?:शाम|सुबह))?|परसों|कल|अगले हफ्ते|\d+\s*दिन(?:ों)?(?:\s*तक)?/i);
+ const match = text.match(/(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:evening|morning|afternoon))?|today|tomorrow|next week|this weekend|(?:in\s+|within\s+)?\d+\s*(?:days|weeks)(?:\s*(?:lopala|tak))?|repu|ellundi|ee varam|kal\b|parso|agle hafte|(?:by|before|finish by|deadline)\s+\d{1,2}(?:[\/-]\d{1,2}(?:[\/-]\d{2,4})?|(?:st|nd|rd|th)|\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+\d{4})?)|(?:వచ్చే\s+)?(?:సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం|ఆదివారం)(?:\s*(?:సాయంత్రం|ఉదయం))?|ఎల్లుండి|రేపు|వచ్చే వారం|\d+\s*రోజుల్లో(?:\s*లోపల)?|(?:अगले\s+)?(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार)(?:\s*(?:शाम|सुबह))?|परसों|कल|अगले हफ्ते|\d+\s*दिन(?:ों)?(?:\s*तक)?/i);
  return match?.[0]?.replace(/^by |^before |^finish by |^deadline /, '').replace(/\b[a-z]/g, c => c.toUpperCase()) ?? '';
 }
-interface MoneyMention { amount: number; kind: 'total' | 'advance' | 'progress' | 'balance' | 'unknown'; label: string }
-function moneyMentions(text: string): MoneyMention[] {
- const amounts = Array.from(text.matchAll(/(?<![\d/\-])\d+(?:\.\d+)?(?![\d/\-])/g)).filter(m => {
-  const end = (m.index ?? 0) + m[0].length;
-  return !/^(?:\s*(?:bhk|days|weeks|రోజు|दिन)|[\/\-]\d)/.test(text.slice(end));
- });
- return amounts.map((match, index) => {
-  const position = match.index ?? 0; const end = position + match[0].length;
-  const previous = amounts[index - 1]; const following = amounts[index + 1];
-  const before = text.slice(previous ? (previous.index ?? 0) + previous[0].length : 0, position).split(/[.!?।]/).at(-1) ?? '';
-  const after = text.slice(end, following?.index ?? text.length).split(/[.!?।]/)[0] ?? '';
-  const prefix = Array.from(before.matchAll(cues)).at(-1); const suffix = Array.from(after.matchAll(cues))[0];
-  const prefixDistance = prefix ? before.length - (prefix.index ?? 0) - prefix[0].length : Infinity;
-  const suffixDistance = suffix?.index ?? Infinity;
-  const cue = prefixDistance <= suffixDistance ? prefix?.[0] : suffix?.[0];
-  let kind: MoneyMention['kind'] = 'unknown'; let label = '';
-  if (cue) {
-   if (totalCue.test(cue)) { kind = /final|ఫైనల్|फाइनल/.test(cue) && amounts.slice(0, index).some(m => Number(m[0]) >= 100) ? 'balance' : 'total'; label = 'On completion'; }
-   else if (/advance|అడ్వాన్స్|ముందుగా|ఇప్పుడు|एडवांस|अडवांस|अग्रिम|अभी/.test(cue)) { kind = 'advance'; label = 'Advance'; }
-   else if (/wiring|వైరింగ్|वायरिंग|పుట్టీ|बीच|^after$|^తర్వాత$|^बाद$/.test(cue)) { kind = 'progress'; label = /పుట్టీ/.test(cue) ? 'After putty' : /wiring|వైరింగ్|वायरिंग/.test(cue) ? 'After wiring' : 'Progress payment'; }
-   else { kind = 'balance'; label = 'On completion'; }
-  }
-  return { amount: Number(match[0]), kind, label };
- });
-}
 export function parseTranscript(transcript: string, trade: Trade, previous?: DealTerms): DealTerms {
- const text = normalizeSpeech(transcript);
+ // Keep a currency context marker for ambiguous values that also look like years.
+ const text = normalizeSpeech(transcript.replace(/₹|\brs\.?(?=\s|\d)|\binr\b/gi, ' rupees '));
  const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: transcript.split(/[.!।]/)[0]?.trim() ?? transcript, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
  if (!previous) {
   if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग/.test(text)) terms.trade = 'Plumbing';
   else if (/wiring|electrical|వైరింగ్|वायरिंग/.test(text)) terms.trade = 'Electrical';
   else if (/waterproof|civil work|వాటర్.?ప్రూఫ్/.test(text)) terms.trade = 'Civil Work';
   else if (/painting|పెయింటింగ్|पेंटिंग/.test(text)) terms.trade = 'Painting';
-  const name = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|భయ్యా|भैया|mestri|మేస్త్రి|मिस्त्री|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
-  const commaName = transcript.match(/^\s*([\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+)?)\s*,/u)?.[1];
-  const excludedStarter = /^(?:total|advance|sorry|material|materials|hello|hi|please)\b/i;
-  if (name) terms.contractorName = name.trim();
-  else if (commaName && !excludedStarter.test(commaName)) terms.contractorName = commaName.trim();
  }
+ const name = contractorName(transcript); if (name) terms.contractorName = name;
  const scenario = demoScenarios.find(d => text.includes(normalizeSpeech(d.spoken).slice(0, 35)));
  if (scenario) terms.scope = scenario.id === 'vijayawada' ? 'Entire 2BHK · Asian Paints Apex painting' : scenario.id === 'guntur' ? 'Waterproofing · 2 bathrooms' : 'Entire 3BHK · Havells wiring & lights';
  const materialOwner = owner(text); if (materialOwner) terms.materialOwner = materialOwner;
  const completion = deadline(text); if (completion) terms.deadline = completion;
- const mentions = moneyMentions(text); const explicit = mentions.find(m => m.kind === 'total');
- if (explicit) terms.totalAmount = explicit.amount;
- else if (!previous && mentions.length >= 3) {
-  const largest = [...mentions].sort((a, b) => b.amount - a.amount)[0];
-  if (largest && largest.amount > 0 && mentions.filter(m => m !== largest).reduce((sum, m) => sum + m.amount, 0) === largest.amount && mentions.filter(m => m.amount === largest.amount).length === 1) { terms.totalAmount = largest.amount; largest.kind = 'total'; }
+ const priorEvidence = previous && evidence.get(previous);
+ const source: Evidence = { inferredTotal: priorEvidence?.inferredTotal ?? false, inferred: new Set(priorEvidence?.inferred ?? []), percent: priorEvidence?.percent };
+ const mentions = moneyMentions(text);
+ const prices = mentions.filter(m => !m.percent);
+ const explicit = prices.filter(m => m.kind === 'total').at(-1);
+ if (mentions.length) {
+  terms.milestones = terms.milestones.filter(m => !source.inferred.has(m.id));
+  source.inferred.clear();
+  if (explicit) { terms.totalAmount = explicit.amount; source.inferredTotal = false; }
+  else if (!previous && prices.some(m => m.kind === 'unknown')) {
+   // An uncued price is the deal price, not a room/date/quantity (already excluded).
+   const price = prices.find(m => m.kind === 'unknown')!;
+   terms.totalAmount = price.amount; price.kind = 'total'; source.inferredTotal = false;
+  }
  }
  for (const mention of mentions) {
   if (mention.kind === 'total' || mention.kind === 'unknown') continue;
-  // A trailing "final" beside the stated total must not create an extra balance.
-  if (explicit && mention === explicit) continue;
+  if (mention.percent) { if (mention.kind === 'advance') source.percent = mention.amount; continue; }
+  if (mention.kind === 'advance') source.percent = undefined;
   const milestone: Milestone = { id: mention.label.toLowerCase().replace(/\s/g, '-'), label: mention.label, amount: mention.amount, status: 'Pending' };
   const index = terms.milestones.findIndex(m => m.id === milestone.id);
   if (index >= 0) terms.milestones[index] = milestone; else terms.milestones.push(milestone);
  }
+ if (mentions.length) {
+  const infer = (id: string, label: string, amount: number) => {
+   if (Number.isFinite(amount) && amount > 0) {
+    terms.milestones.push({ id, label, amount: Math.round(amount * 100) / 100, status: 'Pending' });
+    source.inferred.add(id);
+   }
+  };
+  if (source.percent !== undefined && terms.totalAmount > 0 && !terms.milestones.some(m => m.id === 'advance')) {
+   infer('advance', 'Advance', terms.totalAmount * source.percent / 100);
+  }
+  const advance = terms.milestones.find(m => m.id === 'advance');
+  const balance = terms.milestones.find(m => m.id === 'on-completion');
+  const sum = terms.milestones.reduce((sum, m) => sum + m.amount, 0);
+  if ((!terms.totalAmount || source.inferredTotal) && advance && balance) {
+   terms.totalAmount = Math.round(sum * 100) / 100; source.inferredTotal = true;
+  }
+  if (!balance && terms.totalAmount > sum) infer('on-completion', 'On completion', terms.totalAmount - sum);
+  terms.milestones.sort((a, b) => a.id === 'advance' ? -1 : b.id === 'advance' ? 1 : a.id === 'on-completion' ? 1 : b.id === 'on-completion' ? -1 : 0);
+ }
+ evidence.set(terms, source);
  return terms;
 }
 export function englishSummary(terms: DealTerms): string {

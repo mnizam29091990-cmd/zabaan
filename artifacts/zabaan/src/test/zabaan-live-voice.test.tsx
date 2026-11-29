@@ -7,7 +7,7 @@ import { demoScenarios } from '@/data/demoScenarios';
 class MockRecognition implements Recognition {
  static current: MockRecognition | undefined;
  lang = ''; continuous = false; interimResults = false;
- onresult: ((event: { results: ArrayLike<SpeechResult> }) => void) | null = null;
+ onresult: ((event: { resultIndex?: number; results: ArrayLike<SpeechResult> }) => void) | null = null;
  onerror: ((event: { error: string }) => void) | null = null;
  onend: (() => void) | null = null;
  constructor() { MockRecognition.current = this; }
@@ -28,6 +28,50 @@ function setup() {
 function mic() { if (!MockRecognition.current) throw new Error('Mic missing'); return MockRecognition.current; }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Live voice clarification state', () => {
+ it('replaces interim chunks by result index without repeating final text', () => {
+  const state = setup(); act(() => state().startRecording());
+  const result = (transcript: string, isFinal: boolean): SpeechResult => ({ isFinal, 0: { transcript } });
+  act(() => mic().onresult?.({ resultIndex: 0, results: [result('Total twenty', false)] }));
+  act(() => mic().onresult?.({ resultIndex: 0, results: [result('Total 22000.', true)] }));
+  act(() => mic().onresult?.({ resultIndex: 1, results: [result('Total 22000.', true), result('Advance 5000.', false)] }));
+  act(() => mic().onresult?.({ resultIndex: 1, results: [result('Total 22000.', true), result('Advance 5000.', true)] }));
+  act(() => state().stopRecording());
+  expect(state().transcript).toBe('Total 22000. Advance 5000.');
+  expect(state().terms?.milestones.map(m => m.amount)).toEqual([5000, 17000]);
+ });
+ it('commits the latest interim once on Stop even if the browser never emits onend', () => {
+  const state = setup(); act(() => state().startRecording());
+  const browser = mic(); browser.stop = () => {};
+  const end = browser.onend;
+  act(() => browser.onresult?.({ resultIndex: 0, results: [{ isFinal: false, 0: { transcript: 'Total 22000. Sunday. Labour only.' } }] }));
+  act(() => state().stopRecording());
+  expect(state().transcript).toBe('Total 22000. Sunday. Labour only.');
+  expect(state().recording).toBe(false);
+  act(() => end?.());
+  expect(state().transcript).toBe('Total 22000. Sunday. Labour only.');
+ });
+ it('gives unsupported browsers a Custom Text and Preset Demos fallback', () => {
+  const state = setup(); vi.stubGlobal('webkitSpeechRecognition', undefined);
+  act(() => state().startRecording());
+  expect(state().error).toContain('Custom Text or Preset Demos');
+  expect(state().micBlocked).toBe(true); expect(state().recording).toBe(false);
+ });
+ it('merges successive text fixes without erasing contractor, scope or payments', () => {
+  const state = setup();
+  act(() => state().processText('Ramesh garu, painting 2BHK. Total 22000, advance 5000.'));
+  const original = state().terms;
+  act(() => state().processText('Material maadhi.'));
+  act(() => state().processText('By Sunday.'));
+  expect(state().terms).toMatchObject({ contractorName: 'Ramesh', scope: original?.scope, totalAmount: 22000, materialOwner: 'Homeowner', deadline: 'Sunday' });
+  expect(state().terms?.milestones.map(m => m.amount)).toEqual([5000, 17000]);
+ });
+ it('preserves work and contractor when the missing price is supplied later', () => {
+  const state = setup();
+  act(() => state().processText('Ramesh garu, painting 2BHK.'));
+  const scope = state().terms?.scope;
+  act(() => state().processText('Total 22000.'));
+  expect(state().terms).toMatchObject({ contractorName: 'Ramesh', scope, totalAmount: 22000 });
+ });
  it('keeps committed transcript intact during a recording and merges a corrected balance', () => {
   const state = setup(); const demo = demoScenarios[1]; if (!demo) throw new Error('Demo missing');
   act(() => state().playDemo(demo));

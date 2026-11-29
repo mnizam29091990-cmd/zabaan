@@ -29,9 +29,10 @@ describe('Multiscript spoken amounts', () => {
   const terms = parseTranscript('Paint 2 rooms. Final 22000. Advance 5000. Balance 17000.', 'Painting');
   expect(terms.totalAmount).toBe(22000); expect(terms.milestones.map(m => m.amount)).toEqual([5000, 17000]);
  });
- it('infers only a uniquely largest total equal to the remaining amounts', () => {
+ it('keeps an uncued deal price and flags mismatched explicit payment amounts', () => {
   expect(parseTranscript('22000. Advance 5000. Balance 17000.', 'Painting').totalAmount).toBe(22000);
-  expect(parseTranscript('22000. Advance 5000. Balance 16000.', 'Painting').totalAmount).toBe(0);
+  const mismatch = parseTranscript('22000. Advance 5000. Balance 16000.', 'Painting');
+  expect(mismatch.totalAmount).toBe(22000); expect(auditTerms(mismatch)[0]?.passed).toBe(false);
  });
  it('keeps three Hindi electrical payment stages separate', () => {
   const terms = parseTranscript('कुल 35 हज़ार। अभी 10 हज़ार। वायरिंग के बाद 15 हज़ार। खत्म होने पर 10 हज़ार। मटेरियल के साथ। अगले हफ्ते।', 'Electrical');
@@ -62,9 +63,9 @@ describe('No-price and microphone guards', () => {
   expect(isMicCheck(terms)).toBe(true); expect(canLock(terms)).toBe(false);
   expect(auditTerms(terms)[0]?.detail.includes('₹0')).toBe(false);
  });
- it('distinguishes a price without payment milestones from an empty price', () => {
+ it('turns a price without payment milestones into a single completion payment', () => {
   const terms = parseTranscript('Total 22000', 'Painting');
-  expect(terms.totalAmount).toBe(22000); expect(terms.milestones).toEqual([]); expect(isMicCheck(terms)).toBe(false); expect(auditTerms(terms)[0]?.passed).toBe(false);
+  expect(terms.totalAmount).toBe(22000); expect(terms.milestones.map(m => m.amount)).toEqual([22000]); expect(isMicCheck(terms)).toBe(false); expect(auditTerms(terms)[0]?.passed).toBe(true);
  });
  it('keeps native audio summaries in the selected language', () => {
   const terms = parseTranscript('Total 22000. Advance 5000. Balance 17000. Material maadhi. Sunday.', 'Painting');

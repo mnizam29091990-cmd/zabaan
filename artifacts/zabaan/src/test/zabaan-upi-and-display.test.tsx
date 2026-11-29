@@ -34,6 +34,28 @@ describe('display helpers', () => {
 });
 
 describe('UPI payment dialog', () => {
+  it('locks a single-price live deal without zero payment cards or malformed share, proof, and UPI data', async () => {
+    function LiveDeal() {
+      const { processText } = useZabaan();
+      return <><button onClick={() => processText('Ramesh garu, 2BHK painting 22,000 by Sunday. Labour only.')}>Use live text</button><Screens /></>;
+    }
+    render(<ZabaanProvider><LiveDeal /></ZabaanProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Use live text' }));
+    fireEvent.click(screen.getByRole('button', { name: /Both Parties Confirm/ }));
+    await screen.findByRole('heading', { name: 'A promise, made solid.' });
+    const buttons = screen.getAllByRole('button', { name: /via UPI/ });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.textContent).toContain('₹22,000');
+    expect(document.body.textContent).not.toMatch(/₹0\b|NaN|undefined/);
+    const share = screen.getByRole('link', { name: /Share on WhatsApp/ });
+    expect(decodeURIComponent(share.getAttribute('href')!)).not.toMatch(/₹0\b|NaN|undefined/);
+    const stored = JSON.parse(localStorage.getItem('zabaan-deals-v1')!)[0];
+    expect(stored.payload).not.toMatch(/NaN|undefined|"amount":0/);
+    fireEvent.click(buttons[0]!);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('link', { name: /Open UPI App/ }).getAttribute('href')).toContain('am=22000');
+    expect(dialog.textContent).not.toMatch(/₹0\b|NaN|undefined/);
+  });
   it('shows a live QR, follows the edited UPI ID, and marks the milestone paid', async () => {
     render(<ZabaanProvider><Screens /></ZabaanProvider>);
     fireEvent.click(screen.getByRole('button', { name: /Vijayawada/ }));

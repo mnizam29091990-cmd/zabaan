@@ -18,6 +18,7 @@ export function UpiPayDialog({ milestone, contractor, onClose, onMarkPaid }: Pro
   const [upiId, setUpiId] = useState('mestri@upi');
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
+  if (milestone && (!Number.isFinite(milestone.amount) || milestone.amount <= 0)) return null;
   const valid = isValidUpiId(upiId);
   const uri = milestone && valid ? upiUri(upiId, contractor, milestone.amount, milestone.label) : '';
 

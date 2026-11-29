@@ -37,10 +37,10 @@ describe('Zabaan strict agreement gates', () => {
     expect(canLock(terms)).toBe(false);
     expect(canLock(parseTranscript(demo.fix, demo.trade, terms))).toBe(true);
   });
-  it('never silently infers missing milestone money, materials or a deadline', () => {
+  it('uses a single completion milestone but never infers materials or a deadline', () => {
     const terms = parseTranscript('Ravi, plumbing total 10000.', 'Plumbing');
-    expect(terms.materialOwner).toBeNull(); expect(terms.deadline).toBe(''); expect(terms.milestones).toEqual([]);
-    expect(auditTerms(terms).every(c => !c.passed)).toBe(true);
+    expect(terms.materialOwner).toBeNull(); expect(terms.deadline).toBe(''); expect(terms.milestones.map(m => m.amount)).toEqual([10000]);
+    expect(auditTerms(terms).filter(c => !c.passed).map(c => c.id)).toEqual(['materials', 'deadline']);
     expect(canLock(terms)).toBe(false);
   });
   it('parses arbitrary English terms and patches the balance without changing the total', () => {

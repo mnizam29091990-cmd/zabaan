@@ -10,7 +10,14 @@ import { microphoneMessage, type Recognition, type SpeechWindow } from '@/lib/mi
 import { nativeAuditPrompt, englishAuditPrompt } from '@/lib/bilingual';
 import { toast } from 'sonner';
 import type { DealTerms, DemoScenario, Language, PaymentStatus, SavedDeal, Trade } from '@/types/deal';
-const savedSchema = z.array(z.object({ id: z.string(), transcript: z.string(), timestamp: z.string(), hash: z.string(), payload: z.string(), language: z.enum(['tenglish', 'hinglish']), terms: z.object({ homeownerName: z.string(), contractorName: z.string(), trade: z.enum(['Painting', 'Plumbing', 'Electrical', 'Civil Work']), scope: z.string(), totalAmount: z.number(), materialOwner: z.enum(['Homeowner', 'Contractor', 'Split']).nullable(), deadline: z.string(), milestones: z.array(z.object({ id: z.string(), label: z.string(), amount: z.number(), status: z.enum(['Pending', 'Paid', 'Completed']) })) }) }));
+const savedSchema = z.array(z.object({
+ id: z.string(), transcript: z.string(), timestamp: z.string(), hash: z.string(), payload: z.string(), language: z.enum(['tenglish', 'hinglish']),
+ terms: z.object({
+  homeownerName: z.string(), contractorName: z.string(), trade: z.enum(['Painting', 'Plumbing', 'Electrical', 'Civil Work']),
+  scope: z.string(), totalAmount: z.number().finite().positive(), materialOwner: z.enum(['Homeowner', 'Contractor', 'Split']).nullable(), deadline: z.string(),
+  milestones: z.array(z.object({ id: z.string(), label: z.string(), amount: z.number().finite().positive(), status: z.enum(['Pending', 'Paid', 'Completed']) })).min(1),
+ }),
+}));
 interface ZabaanState {
  language: Language; setLanguage: (value: Language) => void; trade: Trade; setTrade: (value: Trade) => void;
  terms: DealTerms | null; transcript: string; english: string; demo: DemoScenario | null; saved: SavedDeal[]; locked: SavedDeal | null;
@@ -29,7 +36,9 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
  const [recording, setRecording] = useState(false); const [speechAvailable, setSpeechAvailable] = useState(false); const [fallback, setFallback] = useState(false); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [embedded, setEmbedded] = useState(false); const [micBlocked, setMicBlocked] = useState(false); const [liveTranscript, setLiveTranscript] = useState('');
  const recognition = useRef<Recognition | null>(null); const latestSpeech = useRef(''); const lockInFlight = useRef(false);
-  function abortRecording() { if (recognition.current) { recognition.current.onend = null; recognition.current.onerror = null; recognition.current.onresult = null; recognition.current.abort(); recognition.current = null; } setRecording(false); setLiveTranscript(''); }
+ const commitText = useRef<(text: string) => void>(() => {});
+ const finishRecording = useRef<(() => void) | null>(null);
+  function abortRecording() { finishRecording.current = null; if (recognition.current) { recognition.current.onend = null; recognition.current.onerror = null; recognition.current.onresult = null; recognition.current.abort(); recognition.current = null; } setRecording(false); setLiveTranscript(''); }
  useEffect(() => {
   const browser = window as SpeechWindow; setSpeechAvailable(Boolean(browser.SpeechRecognition || browser.webkitSpeechRecognition));
    setEmbedded(window.self !== window.top);
@@ -49,6 +58,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
    const next = parseTranscript(text, trade, previous);
    setTerms(next); setTranscript(previous ? `${transcript}\n${text}` : text); setEnglish(englishSummary(next)); setFallback(false); setError(''); setDemo(null); auditPrompt(next);
  }
+ commitText.current = processText;
  function playDemo(scenario: DemoScenario) {
    abortRecording(); stopAudio(); setLocked(null); setLanguage(scenario.language); setTrade(scenario.trade); setDemo(scenario);
   setTranscript(scenario.spoken); setEnglish(scenario.english); setError('');
@@ -60,22 +70,41 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   const next = parseTranscript(demo.fix, trade, terms); setTerms(next); setTranscript(previous => `${previous}\n${demo.fix}`); setEnglish(demo.fixEnglish);
    void speak(language === 'tenglish' ? demo.teFixText : demo.hiFixText, localeFor(language), demo.fixEnglish); auditPrompt(next);
  }
- function stopRecording() { recognition.current?.stop(); }
+ function stopRecording() {
+  try { recognition.current?.stop(); } catch { /* Some browsers already stopped after their last result. */ }
+  finally { finishRecording.current?.(); }
+ }
  function startRecording() {
   if (recording) { stopRecording(); return; }
    stopAudio(); setError(''); setLiveTranscript('');
   const browser = window as SpeechWindow; const Constructor = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-   if (!Constructor) { setMicBlocked(true); setError('Live voice is unavailable in this browser. Open Zabaan in Chrome, or use a demo or custom text.'); return; }
+   if (!Constructor) { setMicBlocked(true); setError('Live voice is unavailable in this browser. Please use Custom Text or Preset Demos below.'); return; }
    abortRecording();
-  const instance = new Constructor(); recognition.current = instance; latestSpeech.current = '';
+  let instance: Recognition;
+  try { instance = new Constructor(); } catch { setMicBlocked(true); setError(microphoneMessage('unavailable')); return; }
+  recognition.current = instance; latestSpeech.current = '';
   instance.lang = localeFor(language); instance.continuous = true; instance.interimResults = true;
+  const chunks: string[] = [];
   instance.onresult = event => {
-    const text = Array.from(event.results).map(result => result[0].transcript).join(' '); latestSpeech.current = text; setLiveTranscript(text);
+    if (recognition.current !== instance) return;
+    chunks.length = event.results.length;
+    for (let i = event.resultIndex ?? 0; i < event.results.length; i++) chunks[i] = event.results[i]?.[0]?.transcript.trim() ?? '';
+    const text = chunks.filter(Boolean).join(' ');
+    if (text) latestSpeech.current = text;
+    setLiveTranscript(text || latestSpeech.current);
   };
-  let failed = false;
-   instance.onerror = event => { failed = true; setRecording(false); setLiveTranscript(''); if (event.error !== 'aborted') { const message = microphoneMessage(event.error); setError(message); setMicBlocked(event.error === 'not-allowed' || event.error === 'service-not-allowed' || embedded); toast.error(message); } };
-   instance.onend = () => { setRecording(false); setLiveTranscript(''); recognition.current = null; if (!failed && latestSpeech.current.trim()) processText(latestSpeech.current); };
-   try { instance.start(); setRecording(true); setMicBlocked(false); } catch { const message = microphoneMessage('not-allowed'); setRecording(false); setMicBlocked(true); setError(message); toast.error(message); }
+  let failed = false; let committed = false;
+  const finish = () => {
+   if (committed || recognition.current !== instance) return;
+   committed = true; finishRecording.current = null;
+   instance.onresult = null; instance.onend = null; instance.onerror = null;
+   setRecording(false); setLiveTranscript(''); recognition.current = null;
+   if (!failed && latestSpeech.current.trim()) commitText.current(latestSpeech.current);
+  };
+  finishRecording.current = finish;
+   instance.onerror = event => { failed = true; finish(); if (event.error !== 'aborted') { const message = microphoneMessage(event.error); setError(message); setMicBlocked(event.error === 'not-allowed' || event.error === 'service-not-allowed' || embedded); toast.error(message); } };
+   instance.onend = finish;
+   try { instance.start(); setRecording(true); setMicBlocked(false); } catch { failed = true; finish(); const message = microphoneMessage('not-allowed'); setMicBlocked(true); setError(message); toast.error(message); }
  }
  async function lockDeal() {
   if (!terms || !canLock(terms) || lockInFlight.current) return;

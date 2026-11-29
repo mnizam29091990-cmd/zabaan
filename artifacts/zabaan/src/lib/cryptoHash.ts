@@ -5,6 +5,9 @@ function canonicalize(value: unknown): unknown {
   return value;
 }
 export function canonicalPayload(terms: DealTerms, transcript: string, timestamp: string): string {
+  if (!Number.isFinite(terms.totalAmount) || terms.totalAmount <= 0 || !terms.milestones.length || terms.milestones.some(m => !Number.isFinite(m.amount) || m.amount <= 0)) {
+    throw new Error('Cannot hash an agreement with invalid or zero payment amounts.');
+  }
   return JSON.stringify(canonicalize({ terms, transcript, timestamp }));
 }
 export async function sha256(payload: string): Promise<string> {
