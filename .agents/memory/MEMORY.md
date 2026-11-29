@@ -1,2 +1,2 @@
 - [Speech fallback language](speech-fallback.md) — English voices should speak English, not Romanized regional prompts.
-- [Payment inference policy](payment-inference.md) — Missing payments may be inferred, but explicit mismatches must remain visible.
+- [Payment inference policy](payment-inference.md) — Recover missing/corrupted amounts without hiding genuine explicit mismatches.

@@ -47,7 +47,8 @@ describe('Multiscript spoken amounts', () => {
   expect(parseTranscript('మెటీరియల్ మాది', 'Civil Work', patch).materialOwner).toBe('Homeowner');
  });
  it.each(['మాది', 'మాదే', 'మాదె', 'మేము', 'లేబర్ మాత్రమే', 'only labour', 'हमारा', 'मेरा', 'सिर्फ लेबर'])('recognizes homeowner: %s', input => expect(parseTranscript(input, 'Painting').materialOwner).toBe('Homeowner'));
- it.each(['మీది', 'మీదే', 'నీదే', 'మెటీరియల్ తో', 'with material', 'included', 'आपका', 'तुम्हारा', 'मटेरियल के साथ'])('recognizes contractor: %s', input => expect(parseTranscript(input, 'Painting').materialOwner).toBe('Contractor'));
+ it.each(['మీది', 'మీదే'])('recognizes owner buying materials: %s', input => expect(parseTranscript(input, 'Painting').materialOwner).toBe('Homeowner'));
+ it.each(['నీదే', 'మెటీరియల్ తో', 'with material', 'included', 'आपका', 'तुम्हारा', 'मटेरियल के साथ'])('recognizes contractor: %s', input => expect(parseTranscript(input, 'Painting').materialOwner).toBe('Contractor'));
  it.each(['ఎల్లుండి', 'వచ్చే వారం', '5 రోజుల్లో లోపల', 'कल', 'परसों', 'अगले हफ्ते', '5 दिन तक', 'tomorrow', 'next week', '5 days lopala', 'by 28/11/2026'])('keeps an explicit deadline: %s', input => expect(parseTranscript(input, 'Painting').deadline).not.toBe(''));
  it('never treats boundary words alone as a completion date', () => expect(parseTranscript('లోపల lopala तक tak', 'Painting').deadline).toBe(''));
  it('extracts names before honorifics or a leading comma', () => {

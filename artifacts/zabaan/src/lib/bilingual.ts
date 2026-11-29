@@ -51,6 +51,10 @@ export function nativeSummary(terms: DealTerms, language: Language): string {
 }
 function translatedDeadline(deadline: string, language: Language): string {
  const te = language === 'tenglish';
+ deadline = deadline.replace(/\bday after tomorrow\b/gi, te ? 'ఎల్లుండి' : 'परसों')
+  .replace(/\btoday\b/gi, te ? 'ఈరోజు' : 'आज')
+  .replace(/\bthis\b/gi, te ? 'ఈ' : 'इस')
+  .replace(/\bin\b/gi, te ? 'ఇంకా' : 'अगले');
  const words: Record<string, [string, string]> = { monday: ['సోమవారం', 'सोमवार'], tuesday: ['మంగళవారం', 'मंगलवार'], wednesday: ['బుధవారం', 'बुधवार'], thursday: ['గురువారం', 'गुरुवार'], friday: ['శుక్రవారం', 'शुक्रवार'], saturday: ['శనివారం', 'शनिवार'], sunday: ['ఆదివారం', 'रविवार'], tomorrow: ['రేపు', 'कल'], next: ['వచ్చే', 'अगले'], week: ['వారం', 'हफ्ते'], weeks: ['వారాల్లో', 'हफ्तों में'], days: ['రోజుల్లో', 'दिन में'], evening: ['సాయంత్రం', 'शाम'], morning: ['ఉదయం', 'सुबह'], afternoon: ['మధ్యాహ్నం', 'दोपहर'], lopala: ['లోపల', 'तक'], tak: ['లోపల', 'तक'] };
  return deadline.replace(/[a-z]+/gi, word => words[word.toLowerCase()]?.[te ? 0 : 1] ?? word);
 }

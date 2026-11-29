@@ -2,43 +2,56 @@ import type { DealTerms, MaterialOwner, Milestone, Trade } from '@/types/deal';
 import { demoScenarios } from '@/data/demoScenarios';
 import { normalizeSpeech } from '@/lib/spoken-numbers';
 import { moneyMentions } from '@/lib/money';
+import { normalizeNativeScript } from '@/lib/native-script';
 export { normalizeSpeech } from '@/lib/spoken-numbers';
 // Parse-only provenance: inferred values may be recalculated; explicit values never are.
 // This is deliberately not serialized into the immutable agreement/hash or localStorage.
 interface Evidence { inferredTotal: boolean; inferred: Set<string>; percent?: number }
 const evidence = new WeakMap<DealTerms, Evidence>();
 function contractorName(transcript: string): string | undefined {
- const honorific = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|bhai|anna|ji|భయ్యా|भैया|mestri|మేస్త్రి|मिस्त्री|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
+ const honorific = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|bhai|anna|ji|భాయ్|భయ్యా|भैया|भाई|जी|mestri|మేస్త్రి|मिस्त्री|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
  const comma = transcript.match(/^\s*([\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+)?)\s*,/u)?.[1];
  const preposition = transcript.match(/\b(?:to|with|for)\s+([\p{L}\p{M}]+)/iu)?.[1];
  const excluded = /^(?:total|advance|balance|sorry|material|materials|hello|hi|please|actually|contractor|homeowner|owner|client|painting|plumbing|waterproofing|labour|labor|the|a)\b/i;
  for (const candidate of [honorific, comma, preposition]) {
-  const name = candidate?.replace(/^(?:to|with|for)\s+/i, '').trim();
+  const name = candidate?.replace(/^(?:to|with|for|అంటే|వచ్చేసి|సో|painting|పెయింటింగ్|और|तो)\s+/iu, '').trim();
   if (name && !excluded.test(name)) return name;
  }
  return undefined;
 }
 function owner(text: string): MaterialOwner | null {
- if (/material.{0,25}(split|share|both)|ఇద్దరం|दोनों/.test(text)) return 'Split';
- if (/maadhi|maade|\bmemu\b|nenu isthanu|మాది|మాదే|మాదె|మేము|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|సిర్ఫ్|సామగ్రి మాది|\bhomeowner\b|\bowner\b|\bclient\b|\bmera\b|\bhamara\b|without materials?|we (provide|supply) materials|hum denge|हम देंगे|हमारा|मेरा|सिर्फ लेबर/.test(text)) return 'Homeowner';
- if (/needhe|meedhe|మీది|మీదే|నీదే|మెటీరియల్ తో|with materials?|including materials?|included|\bcontractor\b|aapka|tumhara|आपका|तुम्हारा|मटेरियल के साथ|material ke saath|material.{0,25}(contractor|you provide)/.test(text)) return 'Contractor';
- return null;
+ const rules: [MaterialOwner, RegExp][] = [
+  ['Homeowner', /maadhi|maade|\bmemu\b|nenu isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే తెచ్చుకోండి|మీరు తెచ్చుకోండి|నేను ఓన్లీ లేబర్|ఓన్లీ లేబర్|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|సిర్ఫ్|సామగ్రి మాది|\bhomeowner\b|\bowner\b|\bclient\b|\bmera\b|\bhamara\b|without materials?|we (?:provide|supply) materials|hum denge|हम देंगे|हमारा|मेरा|सिर्फ लेबर|मटेरियल आपका/gu],
+  ['Contractor', /needhe|meedhe|నీదే|నేనే భరిస్తాను|గారు భరిస్తారు|నేనే తెస్తాను|మెటీరియల్ నాదే|విత్ మెటీరియల్|మెటీరియల్ తో|with materials?|including materials?|included|\bcontractor\b|aapka|tumhara|आपका|तुम्हारा|मटेरियल के साथ|material ke saath|material[^.!।]{0,25}(?:contractor|you provide)/gu],
+  ['Split', /material[^.!।]{0,25}(?:split|share|both)|ఇద్దరం|दोनों/gu],
+ ];
+ const matches = rules.flatMap(([value, pattern]) => Array.from(text.matchAll(pattern), match => ({ value, end: match.index! + match[0].length, length: match[0].length })));
+ return matches.sort((a,b) => a.end - b.end || a.length - b.length).at(-1)?.value ?? null;
 }
 function deadline(text: string): string {
+ if (/day after tomorrow/i.test(text)) return 'Day after tomorrow';
  const match = text.match(/(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:evening|morning|afternoon))?|today|tomorrow|next week|this weekend|(?:in\s+|within\s+)?\d+\s*(?:days|weeks)(?:\s*(?:lopala|tak))?|repu|ellundi|ee varam|kal\b|parso|agle hafte|(?:by|before|finish by|deadline)\s+\d{1,2}(?:[\/-]\d{1,2}(?:[\/-]\d{2,4})?|(?:st|nd|rd|th)|\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+\d{4})?)|(?:వచ్చే\s+)?(?:సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం|ఆదివారం)(?:\s*(?:సాయంత్రం|ఉదయం))?|ఎల్లుండి|రేపు|వచ్చే వారం|\d+\s*రోజుల్లో(?:\s*లోపల)?|(?:अगले\s+)?(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार)(?:\s*(?:शाम|सुबह))?|परसों|कल|अगले हफ्ते|\d+\s*दिन(?:ों)?(?:\s*तक)?/i);
  return match?.[0]?.replace(/^by |^before |^finish by |^deadline /, '').replace(/\b[a-z]/g, c => c.toUpperCase()) ?? '';
 }
 export function parseTranscript(transcript: string, trade: Trade, previous?: DealTerms): DealTerms {
+ const canonical = normalizeNativeScript(transcript);
  // Keep a currency context marker for ambiguous values that also look like years.
- const text = normalizeSpeech(transcript.replace(/₹|\brs\.?(?=\s|\d)|\binr\b/gi, ' rupees '));
- const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: transcript.split(/[.!।]/)[0]?.trim() ?? transcript, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
+ const text = normalizeSpeech(canonical.replace(/₹|\brs\.?(?=\s|\d)|\binr\b/gi, ' rupees '));
+ const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: canonical.split(/[.!।]/)[0]?.trim() ?? canonical, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
  if (!previous) {
   if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग/.test(text)) terms.trade = 'Plumbing';
   else if (/wiring|electrical|వైరింగ్|वायरिंग/.test(text)) terms.trade = 'Electrical';
   else if (/waterproof|civil work|వాటర్.?ప్రూఫ్/.test(text)) terms.trade = 'Civil Work';
   else if (/painting|పెయింటింగ్|पेंटिंग/.test(text)) terms.trade = 'Painting';
  }
- const name = contractorName(transcript); if (name) terms.contractorName = name;
+ const name = contractorName(canonical); if (name) terms.contractorName = name;
+ if (!previous) {
+  if (/3BHK.*(?:అపార్ట్మెంట్|apartment)/iu.test(canonical) && terms.trade === 'Painting') terms.scope = '3BHK Apartment Painting';
+  else {
+   const work = canonical.split(/[.!।]/).find(part => /painting|plumbing|wiring|electrical|waterproof|civil work|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|प्लंबिंग|वायरिंग/iu.test(part));
+   if (work) terms.scope = work.split(/(?<![\p{L}\p{M}])(?:total|cost|advance|మొత్తం|कुल|एडवांस)(?![\p{L}\p{M}])/iu)[0]!.trim() || `${terms.trade} Work`;
+  }
+ }
  const scenario = demoScenarios.find(d => text.includes(normalizeSpeech(d.spoken).slice(0, 35)));
  if (scenario) terms.scope = scenario.id === 'vijayawada' ? 'Entire 2BHK · Asian Paints Apex painting' : scenario.id === 'guntur' ? 'Waterproofing · 2 bathrooms' : 'Entire 3BHK · Havells wiring & lights';
  const materialOwner = owner(text); if (materialOwner) terms.materialOwner = materialOwner;
@@ -79,14 +92,28 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
   const advance = terms.milestones.find(m => m.id === 'advance');
   const balance = terms.milestones.find(m => m.id === 'on-completion');
   const sum = terms.milestones.reduce((sum, m) => sum + m.amount, 0);
+  if (advance && balance && advance.amount >= 500 && balance.amount >= 500 && terms.totalAmount < Math.max(advance.amount, balance.amount)) {
+   // Recover a fragmented total only; genuine conflicting totals remain auditable.
+   const genuine = prices.filter(m => m.kind === 'total' && m.amount >= Math.max(advance.amount, balance.amount)).at(-1)?.amount
+    ?? (previous && !priorEvidence?.inferredTotal && previous.totalAmount >= Math.max(advance.amount, balance.amount) ? previous.totalAmount : undefined);
+   terms.totalAmount = genuine ?? Math.round(sum * 100) / 100; source.inferredTotal = genuine === undefined;
+  }
   if ((!terms.totalAmount || source.inferredTotal) && advance && balance) {
    terms.totalAmount = Math.round(sum * 100) / 100; source.inferredTotal = true;
   }
   if (!balance && terms.totalAmount > sum) infer('on-completion', 'On completion', terms.totalAmount - sum);
   terms.milestones.sort((a, b) => a.id === 'advance' ? -1 : b.id === 'advance' ? 1 : a.id === 'on-completion' ? 1 : b.id === 'on-completion' ? -1 : 0);
  }
+ if (!previous && !name && !scenario && terms.totalAmount > 0 && !/painting|plumbing|wiring|electrical|waterproof|civil|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|प्लंबिंग|वायरिंग/i.test(terms.scope)) terms.scope = `${terms.trade} Work`;
  evidence.set(terms, source);
  return terms;
+}
+export type DraftPatch = Partial<Pick<DealTerms, 'contractorName' | 'totalAmount' | 'milestones' | 'materialOwner' | 'deadline'>>;
+export function editDraft(previous: DealTerms, patch: DraftPatch): DealTerms {
+ const next = { ...previous, ...patch, milestones: (patch.milestones ?? previous.milestones).map(m => ({ ...m })) };
+ const prior = evidence.get(previous);
+ evidence.set(next, { inferredTotal: patch.totalAmount === undefined && (prior?.inferredTotal ?? false), inferred: patch.milestones ? new Set() : new Set(prior?.inferred), percent: patch.milestones ? undefined : prior?.percent });
+ return next;
 }
 export function englishSummary(terms: DealTerms): string {
  return `${terms.contractorName}: ${terms.scope}. Total ₹${terms.totalAmount.toLocaleString('en-IN')}. Materials: ${terms.materialOwner ?? 'not stated'}. Finish: ${terms.deadline || 'not stated'}.`;

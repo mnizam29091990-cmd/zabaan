@@ -1,5 +1,5 @@
 export type MoneyRole = 'total' | 'advance' | 'progress' | 'balance' | 'unknown';
-export interface MoneyMention { amount: number; kind: MoneyRole; label: string; percent: boolean }
+export interface MoneyMention { amount: number; kind: MoneyRole; label: string; percent: boolean; currency: boolean }
 const total = 'total|final|full|deal|package|quote|estimate|rate|cost|budget|mottam|mottham|poora|kul|మొత్తం|టోటల్|ఫైనల్|कुल|फाइनल';
 const advance = 'advance|token|booking|initial|upfront|first|ippudu|mundu|abhi|pehle|starting|అడ్వాన్స్|ముందుగా|ఇప్పుడు|एडवांस|अडवांस|अग्रिम|अभी';
 const balance = 'balance|remaining|rest|after completion|completion|later|work ayyaka|taruvatha|kaam ke baad|baad mein|last|finish hone par|బ్యాలెన్స్|మిగిలిన|అయ్యాక|బాకీ|बाकी|खत्म(?: होने पर)?|अंत|after';
@@ -38,6 +38,9 @@ export function moneyMentions(text: string): MoneyMention[] {
    else if (isBalance.test(cue)) { kind = 'balance'; label = 'On completion'; }
    else { kind = 'progress'; label = /wiring|వైరింగ్|वायरिंग/.test(cue) ? 'After wiring' : /putty|పుట్టీ/.test(cue) ? 'After putty' : 'Progress payment'; }
   }
-  return { amount: Number(match[0]), kind, label, percent: /^\s*(?:%|percent\b|per cent\b)/.test(text.slice(end)) };
- });
+  // ASR often puts a full stop between an amount and "give it now".
+  if (kind === 'unknown' && /^\s*[.!।]?\s*(?:ఇప్పుడు\s+ఇచ్చేయండి|pay\s+now|give\s+(?:it\s+)?now|अभी\s+दे)/u.test(text.slice(end))) { kind = 'advance'; label = 'Advance'; }
+  return { amount: Number(match[0]), kind, label, percent: /^\s*(?:%|percent\b|per cent\b)/.test(text.slice(end)), currency: /(?:₹|rupees|rs\.?|inr)\s*$/iu.test(text.slice(0, position)) };
+ }).filter((mention, _, all) => mention.percent || mention.currency || mention.amount >= 100 || !all.some(other => !other.percent && other.amount >= 500))
+   .filter((mention, index, all) => mention.kind !== 'total' || all.findLastIndex(other => other.kind === 'total' && other.amount === mention.amount) === index);
 }

@@ -10,17 +10,30 @@ Object.entries(tens).forEach(([word, value]) => {
  words[word] = value;
  for (let i = 1; i < 10; i++) { words[`${word} ${english[i]}`] = value + i; words[`${word}-${english[i]}`] = value + i; }
 });
+const phonetic = ['జీరో', 'వన్', 'టూ', 'త్రీ', 'ఫోర్', 'ఫైవ్', 'సిక్స్', 'సెవెన్', 'ఎయిట్', 'నైన్', 'టెన్', 'ఎలెవన్', 'ట్వెల్వ్', 'థర్టీన్', 'ఫోర్టీన్', 'ఫిఫ్టీన్', 'సిక్స్టీన్', 'సెవెంటీన్', 'ఎయిటీన్', 'నైన్టీన్'];
+phonetic.forEach((word, value) => { words[word] = value; });
+const nativeTens: Record<string, number> = { 'ట్వంటీ':20, 'ట్వెంటీ':20, 'థర్టీ':30, 'ఫార్టీ':40, 'ఫోర్టీ':40, 'ఫిఫ్టీ':50, 'సిక్స్టీ':60, 'సెవెంటీ':70, 'ఎయిటీ':80, 'నైన్టీ':90 };
+for (const [word, value] of Object.entries(nativeTens)) {
+ words[word] = value;
+ for (let i = 1; i < 10; i++) words[`${word} ${phonetic[i]}`] = value + i;
+}
+for (const [word, value] of Object.entries({ 'ఇరవై':20, 'ముప్పై':30, 'నలభై':40, 'యాభై':50, 'అరవై':60, 'డెబ్బై':70, 'ఎనభై':80, 'తొంభై':90 })) {
+ words[word] = value;
+ for (let i = 1; i < 10; i++) { words[`${word} ${telugu[i]}`] = value + i; words[`${word}${telugu[i]}`] = value + i; }
+}
+['इक्कीस','बाईस','तेईस','चौबीस','पच्चीस','छब्बीस','सत्ताईस','अट्ठाईस','उनतीस','तीस','इकतीस','बत्तीस','तैंतीस','चौंतीस','पैंतीस','छत्तीस','सैंतीस','अड़तीस','उनतालीस','चालीस','इकतालीस','बयालीस','तैंतालीस','चवालीस','पैंतालीस','छियालीस','सैंतालीस','अड़तालीस','उनचास','पचास'].forEach((word, i) => { words[word] = i + 21; });
 const wordPattern = new RegExp(`(?<![\\p{L}\\p{M}])(?:${Object.keys(words).sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{M}])`, 'gu');
 const units = '(?:వేలను|వేలకు|వేలు|వేల|వెయ్యి|వేయి|वेలు|हज़ार|हजार|हज़ार|hazaar|hazar|hajar|thousand|vela|velu|veylu|k|లక్షలు|లక్ష|लाख|lakhs?|lacs?)';
 export function normalizeSpeech(text: string): string {
- let normalized = text.toLowerCase().replace(/[౦-౯]/g, c => String(c.charCodeAt(0) - 0x0c66)).replace(/[०-९]/g, c => String(c.charCodeAt(0) - 0x0966)).replace(/(?<=\d),(?=\d)/g, '').replace(/₹|\brs\.?\s*|\binr\b/gi, ' ').replace(/\/-/g, '');
+ let normalized = text.toLowerCase().replace(/[౦-౯]/g, c => String(c.charCodeAt(0) - 0x0c66)).replace(/[०-९]/g, c => String(c.charCodeAt(0) - 0x0966)).replace(/(?<![\d,.])\d{1,3}(?:,\s*\d{2})*,\s*\d{3}(?!\d)/g, group => group.replace(/,\s*/g, '')).replace(/₹|\brs\.?\s*|\binr\b/gi, ' ').replace(/\/-/g, '');
  normalized = normalized.replace(wordPattern, (word, offset: number, source: string) => {
   const after = source.slice(offset + word.length);
   if (/^\s*(?:bhk|bathrooms?|rooms?|coats?|days?|weeks?|sqft|bags?|litres?|liters?)\b/.test(after)) return word;
   const context = source.slice(Math.max(0, offset - 35), offset + word.length + 35);
   const priceContext = /total|final|full|deal|package|quote|estimate|rate|cost|budget|advance|balance|remaining|token|booking|initial|upfront|first|ippudu|mundu|abhi|pehle|starting|rest|completion|taruvatha|mottam|mottham|poora|kul|rupees?|rs\b|మొత్తం|అడ్వాన్స్|బ్యాలెన్స్|కుల|कुल|एडवांस|बाकी/.test(context);
-  return priceContext || new RegExp(`^\\s*${units}(?![\\p{L}\\p{M}])`, 'u').test(after) ? String(words[word]) : word;
+  return priceContext || /^\s*[.,]?\s*1000(?!\d)/.test(after) || new RegExp(`^\\s*${units}(?![\\p{L}\\p{M}])`, 'u').test(after) ? String(words[word]) : word;
  });
+ normalized = normalized.replace(/(?<![\d.])([1-9]\d?)(?:\s*[.,]\s*|\s+)1000(?!\d)/g, (_, value: string) => String(Number(value) * 1000));
  normalized = normalized.replace(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${units})(?![\\p{L}\\p{M}])`, 'gu'), (_, value: string, unit: string) => String(Number(value) * (/లక్ష|लाख|lakh|lac/.test(unit) ? 100000 : 1000)));
- return normalized.replace(/వెయ్యి|వేయి/g, '1000');
+ return normalized.replace(/(?<![\p{L}\p{M}])(?:వెయ్యి|వేయి)(?![\p{L}\p{M}])/gu, '1000');
 }

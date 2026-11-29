@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { demoScenarios } from '@/data/demoScenarios';
-import { parseTranscript, englishSummary } from '@/lib/parser';
+import { parseTranscript, englishSummary, editDraft, type DraftPatch } from '@/lib/parser';
 import { canLock, auditTerms } from '@/lib/rulesEngine';
 import { canonicalPayload, sha256 } from '@/lib/cryptoHash';
 import { confirmationChime, localeFor, refereeAudio, speak, stopAudio } from '@/lib/audioEngine';
@@ -27,6 +27,7 @@ interface ZabaanState {
  lockDeal: () => Promise<void>; newDeal: () => void; reopen: (deal: SavedDeal) => void; advanceMilestone: (id: string) => void;
  setMilestoneStatus: (id: string, status: PaymentStatus) => boolean;
  deleteDeal: (id: string) => boolean;
+ updateDraft: (patch: DraftPatch) => void;
 }
 const ZabaanContext = createContext<ZabaanState | null>(null);
 const storageKey = 'zabaan-deals-v1';
@@ -38,6 +39,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   const [embedded, setEmbedded] = useState(false); const [micBlocked, setMicBlocked] = useState(false); const [liveTranscript, setLiveTranscript] = useState('');
  const recognition = useRef<Recognition | null>(null); const latestSpeech = useRef(''); const lockInFlight = useRef(false);
  const commitText = useRef<(text: string) => void>(() => {});
+ const draftRef = useRef<DealTerms | null>(null);
+ function setDraft(next: DealTerms | null) { draftRef.current = next; setTerms(next); }
  const finishRecording = useRef<(() => void) | null>(null);
   function abortRecording() { finishRecording.current = null; if (recognition.current) { recognition.current.onend = null; recognition.current.onerror = null; recognition.current.onresult = null; recognition.current.abort(); recognition.current = null; } setRecording(false); setLiveTranscript(''); }
  useEffect(() => {
@@ -55,20 +58,26 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
  }
  function processText(text: string) {
   if (!text.trim()) return;
-   const previous = terms && !isMicCheck(terms) ? terms : undefined;
+   const draft = draftRef.current;
+   const previous = draft && !isMicCheck(draft) ? draft : undefined;
    const next = parseTranscript(text, trade, previous);
-   setTerms(next); setTranscript(previous ? `${transcript}\n${text}` : text); setEnglish(englishSummary(next)); setFallback(false); setError(''); setDemo(null); auditPrompt(next);
+   setDraft(next); setTranscript(current => previous ? `${current}\n${text}` : text); setEnglish(englishSummary(next)); setFallback(false); setError(''); setDemo(null); auditPrompt(next);
+ }
+ function updateDraft(patch: DraftPatch) {
+  if (!draftRef.current || locked || busy) return;
+  const next = editDraft(draftRef.current, patch);
+  setDraft(next); setEnglish(englishSummary(next)); setDemo(null); setError('');
  }
  commitText.current = processText;
  function playDemo(scenario: DemoScenario) {
    abortRecording(); stopAudio(); setLocked(null); setLanguage(scenario.language); setTrade(scenario.trade); setDemo(scenario);
   setTranscript(scenario.spoken); setEnglish(scenario.english); setError('');
-  const next = parseTranscript(scenario.spoken, scenario.trade); setTerms(next);
+  const next = parseTranscript(scenario.spoken, scenario.trade); setDraft(next);
     void refereeAudio(scenario.id, scenario.language === 'tenglish' ? scenario.teSpeechText : scenario.hiSpeechText, englishAuditPrompt(next), scenario.language);
  }
  function applyFix() {
   if (!demo || !terms) return;
-  const next = parseTranscript(demo.fix, trade, terms); setTerms(next); setTranscript(previous => `${previous}\n${demo.fix}`); setEnglish(demo.fixEnglish);
+  const next = parseTranscript(demo.fix, trade, draftRef.current ?? terms); setDraft(next); setTranscript(previous => `${previous}\n${demo.fix}`); setEnglish(demo.fixEnglish);
    void speak(language === 'tenglish' ? demo.teFixText : demo.hiFixText, localeFor(language), demo.fixEnglish); auditPrompt(next);
  }
  function stopRecording() {
@@ -116,7 +125,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
    if (persist([deal, ...saved])) setLocked(deal);
   } catch { setError('Verification is unavailable. Please open Zabaan in a secure HTTPS browser.'); } finally { setBusy(false); lockInFlight.current = false; }
  }
-  function newDeal() { abortRecording(); stopAudio(); setLocked(null); setTerms(null); setDemo(null); setTranscript(''); setEnglish(''); setError(''); }
+  function newDeal() { abortRecording(); stopAudio(); setLocked(null); setDraft(null); setDemo(null); setTranscript(''); setEnglish(''); setError(''); }
  function reopen(deal: SavedDeal) { newDeal(); setLocked(deal); setLanguage(deal.language); setTrade(deal.terms.trade); }
  function advanceMilestone(id: string) {
   if (!locked) return;
@@ -135,7 +144,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   if (locked?.id === id) newDeal();
   return true;
  }
-  return <ZabaanContext.Provider value={{ language, setLanguage, trade, setTrade, terms, transcript, english, demo, saved, locked, recording, speechAvailable, fallback, setFallback, error, busy, embedded, micBlocked, liveTranscript, playDemo, applyFix, processText, startRecording, stopRecording, lockDeal, newDeal, reopen, advanceMilestone, setMilestoneStatus, deleteDeal }}>{children}</ZabaanContext.Provider>;
+  return <ZabaanContext.Provider value={{ language, setLanguage, trade, setTrade, terms, transcript, english, demo, saved, locked, recording, speechAvailable, fallback, setFallback, error, busy, embedded, micBlocked, liveTranscript, playDemo, applyFix, processText, startRecording, stopRecording, lockDeal, newDeal, reopen, advanceMilestone, setMilestoneStatus, deleteDeal, updateDraft }}>{children}</ZabaanContext.Provider>;
 }
 export function useZabaan() { const context = useContext(ZabaanContext); if (!context) throw new Error('ZabaanProvider is required'); return context; }
 export { demoScenarios };

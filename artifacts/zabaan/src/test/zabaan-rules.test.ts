@@ -60,7 +60,7 @@ describe('Zabaan strict agreement gates', () => {
     expect(terms.totalAmount).toBe(12000);
     expect(terms.milestones.map(m => m.amount)).toEqual([4000, 8000]);
     expect(terms.materialOwner).toBe('Homeowner');
-    expect(terms.deadline).toBe('శనివారం');
+    expect(terms.deadline).toBe('Saturday');
     expect(canLock(terms)).toBe(true);
   });
 });

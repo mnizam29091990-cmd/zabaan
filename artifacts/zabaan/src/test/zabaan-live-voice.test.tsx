@@ -28,6 +28,22 @@ function setup() {
 function mic() { if (!MockRecognition.current) throw new Error('Mic missing'); return MockRecognition.current; }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Live voice clarification state', () => {
+ it('Stop & Check Detail merges the exact native Sunday/material clarification and preserves ₹17,000', () => {
+  const state = setup();
+  const original = 'హాయ్ అండి పెయింటింగ్ టోటల్ 17,000 అడ్వాన్స్ 6,000 బ్యాలెన్స్ 11,000';
+  const fix = 'సండే కల్లా. వచ్చేసి నేనే భరిస్తాను అంటే రమేష్ గారు భరిస్తారు. మెటీరియల్ మీదే. సండే కల్లా ఫినిష్ అయిపోతుంది.';
+  act(() => state().processText(original));
+  const scope = state().terms?.scope;
+  act(() => state().startRecording());
+  const browser = mic(); browser.stop = () => {};
+  act(() => browser.hear(fix));
+  expect(state().transcript).toBe(original);
+  act(() => state().stopRecording());
+  expect(state().terms).toMatchObject({ totalAmount: 17000, contractorName: 'రమేష్', materialOwner: 'Homeowner', deadline: 'Sunday', scope });
+  expect(state().terms?.milestones.map(m => m.amount)).toEqual([6000, 11000]);
+  expect(canLock(state().terms!)).toBe(true);
+  expect(state().transcript).toBe(`${original}\n${fix}`);
+ });
  it('replaces interim chunks by result index without repeating final text', () => {
   const state = setup(); act(() => state().startRecording());
   const result = (transcript: string, isFinal: boolean): SpeechResult => ({ isFinal, 0: { transcript } });

@@ -8,6 +8,7 @@ import { refereeAudio } from '@/lib/audioEngine';
 import { nativeAuditPrompt, englishAuditPrompt } from '@/lib/bilingual';
 import { rupees } from '@/types/deal';
 import { VoiceWaveform } from '@/components/voice-waveform';
+import { AuditQuickEdits, ContractorEdit } from '@/components/audit-quick-edits';
 export function DealAudit() {
  const { terms, transcript, liveTranscript, english, demo, language, applyFix, startRecording, stopRecording, recording, lockDeal, busy, newDeal, setFallback, playDemo } = useZabaan();
  if (!terms) return null;
@@ -29,9 +30,12 @@ export function DealAudit() {
   <h1 className="mt-3 text-[28px] font-extrabold">{ready ? 'Every detail. Agreed.' : 'Good words. Clear terms.'}</h1>
   <p className="mt-2 text-sm text-muted-foreground">{ready ? 'No loose ends. Your Zabaan is ready to lock.' : 'Let’s make sure nothing gets left unsaid.'}</p>
   <div className="mt-6 flex items-end justify-between border-b pb-4"><div className="min-w-0 break-words"><span className="text-[10px] uppercase tracking-[1px] text-muted-foreground">{terms.trade} · {terms.contractorName}</span><p className="mt-1 text-sm font-medium">{terms.scope}</p></div>{terms.totalAmount > 0 && <span className="ml-3 shrink-0 font-display text-xl font-extrabold">{rupees(terms.totalAmount)}</span>}</div>
+  <ContractorEdit />
   <details className="mt-4 rounded-lg border bg-card px-3 py-3 text-xs"><summary className="cursor-pointer font-semibold">Your words · మీ మాటలు</summary><p className="mt-3 leading-5">{transcript}</p><p className="mt-3 border-t pt-3 leading-5 text-muted-foreground">{english}</p></details>
+  <Button variant="outline" className="mt-4 h-10 w-full bg-card text-xs" onClick={recording ? stopRecording : startRecording}><Mic />{recording ? 'Stop & Check Detail' : ready ? 'Speak a Correction' : 'Speak Missing Detail'}</Button>
+  {recording && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">Listening… {liveTranscript}</p></div>}
   <section className="mt-6"><div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-bold">Deterministic Audit Checks</h2><span className={`text-[10px] font-semibold ${ready ? 'text-primary' : 'text-warning'}`}>{checks.filter(c => c.passed).length}/3 passed</span></div>
-   <div className="divide-y border-y">{checks.map(check => <div key={check.id} className="flex items-start gap-3 py-4">{check.passed ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-primary" /> : <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warning" />}<div><h3 className="text-xs font-bold">{check.title}</h3><p className={`mt-1 text-[11px] leading-5 ${check.passed ? 'text-muted-foreground' : 'text-warning'} ${check.id === 'math' ? 'font-mono' : ''}`}>{check.detail}{check.passed && check.id === 'math' ? ' ✓' : ''}</p></div></div>)}</div>
+   <div className="divide-y border-y">{checks.map(check => <div key={check.id} className="flex items-start gap-3 py-4">{check.passed ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-primary" /> : <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warning" />}<div className="min-w-0 flex-1"><h3 className="text-xs font-bold">{check.title}</h3><p className={`mt-1 text-[11px] leading-5 ${check.passed ? 'text-muted-foreground' : 'text-warning'} ${check.id === 'math' ? 'font-mono' : ''}`}>{check.detail}{check.passed && check.id === 'math' ? ' ✓' : ''}</p><AuditQuickEdits row={check.id} /></div></div>)}</div>
   </section>
   {!ready ? <section className="mt-5 rounded-lg border border-warning/30 bg-warning-soft p-4">
    <h2 className="flex items-center gap-2 text-sm font-bold text-warning"><ShieldAlert className="size-5" />Loophole Caught <span className="ml-auto text-xs">{failures.length} {failures.length > 1 ? 'gaps' : 'gap'}</span></h2>
@@ -39,11 +43,9 @@ export function DealAudit() {
    <p className="mt-2 text-xs leading-5 text-muted-foreground">{demo?.followupEnglish ?? 'Clarify the missing terms before you lock your deal.'}</p>
    <Button variant="ghost" size="sm" className="mt-2 h-8 text-[10px]" onClick={() => void refereeAudio(demo?.id, demo ? (language === 'tenglish' ? demo.teSpeechText : demo.hiSpeechText) : nativeAuditPrompt(terms, language), englishAuditPrompt(terms), language)}><Volume2 />{language === 'tenglish' ? 'Listen in Telugu' : 'Listen in Hindi'}</Button>
    <VoiceIndicator />
-   <Button variant="outline" className="mt-4 h-10 w-full bg-card text-xs" onClick={recording ? stopRecording : startRecording}><Mic />{recording ? 'Stop & Check Detail' : 'Speak Missing Detail'}</Button>
    {demo && <Button className="mt-2 h-10 w-full text-xs" onClick={applyFix}><Play />Play 5-Sec Voice Fix</Button>}
   </section> : <div className="mt-5 flex items-start gap-3 rounded-lg border border-primary/20 bg-accent p-4"><Check className="size-5 shrink-0 text-primary" /><div><h2 className="text-sm font-semibold text-primary">A promise with no gaps.</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">{language === 'tenglish' ? 'అన్ని వివరాలు ఖరారు.' : 'सभी शर्तें तय हैं।'} All three checks passed.</p></div></div>}
   <Button variant="link" className="mt-2 h-auto w-full whitespace-normal text-[10px]" onClick={() => setFallback(true)}>Test Live Parser with Custom Text</Button>
-  {recording && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">Listening… {liveTranscript}</p></div>}
   <Button className="mt-5 h-auto min-h-12 w-full whitespace-normal py-3 text-xs" disabled={!ready || busy} onClick={() => void lockDeal()}><LockKeyhole />{busy ? 'Verifying & saving…' : 'Both Parties Confirm & Lock Zabaan'}</Button>
   <p className="mt-3 text-center text-[10px] leading-5 text-muted-foreground">{ready ? 'By tapping, you confirm both parties agree to these terms.' : 'All 3 checks must pass before your promise can be locked.'}</p>
  </main>;
