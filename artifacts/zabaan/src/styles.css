@@ -50,9 +50,14 @@
 .voice-tick:nth-child(2n) { height: 18px; } .voice-tick:nth-child(3n) { height: 25px; }
 .recording .voice-tick { animation: voice-wave .6s ease-in-out infinite alternate; }
 .recording .voice-tick:nth-child(2n) { animation-delay: .2s; }
+.voice-waveform[data-live] .voice-tick { animation: none; transform: none; transition: height 70ms linear; }
+.app-frame { width: 100%; min-width: 0; }
+.app-frame main, .app-frame article, .app-frame dd { min-width: 0; overflow-wrap: anywhere; }
+[role="dialog"] { max-width: calc(100vw - 32px); overflow-wrap: anywhere; }
+[role="dialog"] > * { min-width: 0; }
 .demo-tile { width: 220px; min-width: 220px; text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 15px; white-space: normal; height: 129px; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; }
 .demo-tile:hover { border-color: var(--primary); background: var(--card); }
-.demo-strip { scrollbar-width: none; } .demo-strip::-webkit-scrollbar { display: none; }
+.demo-strip { max-width: 100%; min-width: 0; scrollbar-width: none; } .demo-strip::-webkit-scrollbar { display: none; }
 .contract-card { border: 1px solid var(--border); background: var(--card); border-radius: 8px; overflow: hidden; }
 .proof-code { overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--font-mono); font-size: 11px; }
 @keyframes pulse-record { 0% { transform: scale(.93); opacity: 1; } 100% { transform: scale(1.15); opacity: .15; } }

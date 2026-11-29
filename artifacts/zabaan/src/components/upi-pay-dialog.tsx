@@ -42,7 +42,7 @@ export function UpiPayDialog({ milestone, contractor, onClose, onMarkPaid }: Pro
         <div>
           <label htmlFor="upi-id" className="text-xs font-semibold">Recipient UPI ID</label>
           <div className="mt-1.5 flex gap-2">
-            <Input id="upi-id" value={upiId} onChange={event => { setUpiId(event.target.value); setCopied(false); }} autoComplete="off" spellCheck={false} aria-invalid={!valid} className="font-mono text-sm" />
+            <Input id="upi-id" value={upiId} onChange={event => { setUpiId(event.target.value); setCopied(false); }} autoComplete="off" spellCheck={false} aria-invalid={!valid} className="min-w-0 flex-1 font-mono text-sm" />
             <Button type="button" variant="outline" className="shrink-0 text-xs" onClick={() => void copyId()} disabled={!valid}>{copied ? <Check /> : <Copy />}{copied ? 'Copied' : 'Copy UPI ID'}</Button>
           </div>
           <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Demo ID shown. Replace it with your own to test; verify the name in your UPI app before paying.</p>

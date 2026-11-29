@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, CheckCheck, Copy, Fingerprint, QrCode, MessageCircle, Plus, ShieldCheck, Volume2 } from 'lucide-react';
+import { Check, CheckCheck, Copy, Download, Fingerprint, QrCode, MessageCircle, Plus, ShieldCheck, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useZabaan } from '@/context/zabaan-context';
@@ -11,10 +11,13 @@ import { refereeAudio } from '@/lib/audioEngine';
 import { rupees, type Milestone } from '@/types/deal';
 import { displayScope, formatIST } from '@/lib/display';
 import { UpiPayDialog } from '@/components/upi-pay-dialog';
+import { ProofSimulation } from '@/components/proof-simulation';
+import { downloadReceipt } from '@/lib/receipt';
 type HashCheck = 'idle' | 'checking' | 'verified' | 'altered' | 'unavailable';
 export function LockedCard() {
  const { locked, newDeal, advanceMilestone, setMilestoneStatus } = useZabaan(); const [proofOpen, setProofOpen] = useState(false); const [verification, setVerification] = useState(''); const [copied, setCopied] = useState(false);
  const [hashCheck, setHashCheck] = useState<HashCheck>('idle'); const [paying, setPaying] = useState<Milestone | null>(null);
+ const [exporting, setExporting] = useState(false); const [exportError, setExportError] = useState('');
  if (!locked) return null;
  const { terms, timestamp, language, hash, payload, transcript } = locked; const telugu = language === 'tenglish';
  const native = nativeSummary(terms, language); const lockedAt = formatIST(timestamp);
@@ -23,6 +26,12 @@ export function LockedCard() {
  async function verifyHash() { setHashCheck('checking'); try { setHashCheck(await sha256(payload) === hash ? 'verified' : 'altered'); } catch { setHashCheck('unavailable'); } }
  async function verify() { try { setVerification(await sha256(payload) === hash ? 'Verified — payload matches the SHA-256 proof.' : 'Mismatch — the payload does not match.'); } catch { setVerification('Verification unavailable in this browser.'); } }
  async function copy() { try { await navigator.clipboard.writeText(`${hash}\n${payload}`); setCopied(true); } catch { setVerification('Clipboard unavailable. Select and copy the proof below.'); } }
+ async function exportCard() {
+  if (!locked) return;
+  setExporting(true); setExportError('');
+  try { await downloadReceipt(locked); } catch (error) { setExportError(error instanceof Error ? error.message : 'Receipt export failed. Please try again.'); }
+  finally { setExporting(false); }
+ }
  return <main className="px-5 pb-5 pt-6">
   <div className="mb-5 text-center"><div className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-accent text-primary"><CheckCheck className="size-6" /></div><h1 className="text-2xl font-extrabold">A promise, made solid.</h1><p className="mt-2 text-xs text-muted-foreground">Saved on your device. Ready to share.</p></div>
   <article className="contract-card">
@@ -42,8 +51,10 @@ export function LockedCard() {
    </section>
   </article>
   <Button className="mt-5 h-12 w-full" asChild><a href={`https://wa.me/?text=${encodeURIComponent(whatsapp)}`} target="_blank" rel="noreferrer"><MessageCircle /> Share on WhatsApp</a></Button>
+  <Button variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal py-2 text-xs" disabled={exporting} onClick={() => void exportCard()}><Download />{exporting ? 'Preparing Receipt…' : 'Download Receipt Card (PNG)'}</Button>
+  {exportError && <p role="alert" className="mt-2 text-xs text-destructive">{exportError}</p>}
   <Button variant="outline" className="mt-2 h-11 w-full" onClick={newDeal}><Plus />New Deal</Button>
-  <Dialog open={proofOpen} onOpenChange={setProofOpen}><DialogContent className="max-h-[85dvh] w-[calc(100%-32px)] overflow-y-auto rounded-lg"><DialogTitle>Copy Hash & Verify</DialogTitle><DialogDescription>Your immutable agreement and its genuine SHA-256 proof. Payment tracking does not change the original agreement.</DialogDescription><p className="text-xs font-medium text-primary">{verification}</p><code className="proof-code rounded border bg-card p-3">{hash}</code><Button variant="outline" onClick={() => void copy()}><Copy />{copied ? 'Copied hash & payload' : 'Copy hash & payload'}</Button><details><summary className="cursor-pointer text-xs font-semibold">Canonical agreement payload</summary><pre className="proof-code mt-3 rounded border bg-card p-3">{payload}</pre></details></DialogContent></Dialog>
+  <Dialog open={proofOpen} onOpenChange={setProofOpen}><DialogContent className="max-h-[85dvh] w-[calc(100%-32px)] overflow-y-auto rounded-lg"><DialogTitle>Copy Hash & Verify</DialogTitle><DialogDescription>Your immutable agreement and its genuine SHA-256 proof. Payment tracking does not change the original agreement.</DialogDescription><p className="text-xs font-medium text-primary">{verification}</p><code className="proof-code rounded border bg-card p-3">{hash}</code><Button variant="outline" className="h-auto whitespace-normal py-2" onClick={() => void copy()}><Copy />{copied ? 'Copied hash & payload' : 'Copy hash & payload'}</Button><ProofSimulation payload={payload} hash={hash} /><details><summary className="cursor-pointer text-xs font-semibold">Canonical agreement payload</summary><pre className="proof-code mt-3 rounded border bg-card p-3">{payload}</pre></details></DialogContent></Dialog>
   <UpiPayDialog milestone={paying} contractor={terms.contractorName} onClose={() => setPaying(null)} onMarkPaid={id => setMilestoneStatus(id, 'Paid')} />
  </main>;
 }

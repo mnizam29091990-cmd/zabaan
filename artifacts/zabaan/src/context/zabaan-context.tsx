@@ -26,6 +26,7 @@ interface ZabaanState {
  playDemo: (demo: DemoScenario) => void; applyFix: () => void; processText: (text: string) => void; startRecording: () => void; stopRecording: () => void;
  lockDeal: () => Promise<void>; newDeal: () => void; reopen: (deal: SavedDeal) => void; advanceMilestone: (id: string) => void;
  setMilestoneStatus: (id: string, status: PaymentStatus) => boolean;
+ deleteDeal: (id: string) => boolean;
 }
 const ZabaanContext = createContext<ZabaanState | null>(null);
 const storageKey = 'zabaan-deals-v1';
@@ -129,7 +130,12 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   if (!persist(saved.map(deal => deal.id === next.id ? next : deal))) return false;
   setLocked(next); return true;
  }
-  return <ZabaanContext.Provider value={{ language, setLanguage, trade, setTrade, terms, transcript, english, demo, saved, locked, recording, speechAvailable, fallback, setFallback, error, busy, embedded, micBlocked, liveTranscript, playDemo, applyFix, processText, startRecording, stopRecording, lockDeal, newDeal, reopen, advanceMilestone, setMilestoneStatus }}>{children}</ZabaanContext.Provider>;
+ function deleteDeal(id: string): boolean {
+  if (!persist(saved.filter(deal => deal.id !== id))) return false;
+  if (locked?.id === id) newDeal();
+  return true;
+ }
+  return <ZabaanContext.Provider value={{ language, setLanguage, trade, setTrade, terms, transcript, english, demo, saved, locked, recording, speechAvailable, fallback, setFallback, error, busy, embedded, micBlocked, liveTranscript, playDemo, applyFix, processText, startRecording, stopRecording, lockDeal, newDeal, reopen, advanceMilestone, setMilestoneStatus, deleteDeal }}>{children}</ZabaanContext.Provider>;
 }
 export function useZabaan() { const context = useContext(ZabaanContext); if (!context) throw new Error('ZabaanProvider is required'); return context; }
 export { demoScenarios };

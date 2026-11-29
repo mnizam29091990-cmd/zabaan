@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, ChevronRight, HardHat, Mic, Paintbrush, Play, Shie
 import { Button } from '@/components/ui/button';
 import { useZabaan, demoScenarios } from '@/context/zabaan-context';
 import type { Trade } from '@/types/deal';
+import { VoiceWaveform } from '@/components/voice-waveform';
 const trades = [{ name: 'Painting', icon: Paintbrush }, { name: 'Plumbing', icon: Wrench }, { name: 'Electrical', icon: Zap }, { name: 'Civil Work', icon: HardHat }] as const;
 export function VoiceHome() {
  const { trade, setTrade, recording, startRecording, stopRecording, transcript, liveTranscript, english, playDemo, setFallback, language } = useZabaan();
@@ -13,8 +14,8 @@ export function VoiceHome() {
    <h1 className="text-[36px] font-extrabold leading-[1.2]">Your word.<br /><span className="text-primary">Their promise.</span></h1>
    <p className="mt-3 text-[15px] font-medium">{language === 'tenglish' ? 'మాట మీదే. భరోసా మాదే.' : 'आपकी ज़बान। हमारा भरोसा।'}</p>
    <p className="mt-2 text-[13px] leading-5 text-muted-foreground">Speak your deal. Catch the gaps.<br />Lock the promise, pay as work gets done.</p>
-   <div className="mt-6 flex gap-1.5" aria-label="Select trade">
-    {trades.map(({ name, icon: Icon }) => <Button key={name} variant={trade === name ? 'default' : 'outline'} size="sm" className="h-9 flex-1 gap-1.5 rounded-full px-2 text-[10px]" onClick={() => setTrade(name as Trade)} aria-pressed={trade === name}><Icon className="size-3.5" />{name}</Button>)}
+   <div className="mt-6 grid min-w-0 grid-cols-4 gap-1.5" aria-label="Select trade">
+    {trades.map(({ name, icon: Icon }) => <Button key={name} variant={trade === name ? 'default' : 'outline'} size="sm" className="h-9 min-w-0 gap-1 rounded-full px-1.5 text-[9px] min-[400px]:text-[10px]" onClick={() => setTrade(name as Trade)} aria-pressed={trade === name}><Icon className="size-3 shrink-0" />{name}</Button>)}
    </div>
   </section>
   <section className={`px-6 text-center ${recording ? 'recording' : ''}`}>
@@ -27,7 +28,7 @@ export function VoiceHome() {
    <h2 className="text-base font-bold">{recording ? 'Listening to your deal…' : 'Tap or hold to record your deal'}</h2>
    <p className="mt-1.5 text-xs text-muted-foreground">{language === 'tenglish' ? 'తెలుగులో చెప్పండి · Speak in Tenglish' : 'हिंदी में बोलिए · Speak in Hinglish'}</p>
    <div className="mt-5 flex min-h-12 items-center gap-3 rounded-lg border bg-card px-3 py-3 text-left" aria-live="polite">
-    <div className="flex h-6 shrink-0 items-center gap-0.5" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <span className="voice-tick" key={i} />)}</div>
+    <VoiceWaveform active={recording} />
     <div className="min-w-0">{liveTranscript || transcript ? <><p className="text-xs leading-5">{liveTranscript || transcript}</p><p className="mt-1 border-t pt-1 text-xs text-muted-foreground">{recording ? 'Listening…' : english || 'English terms appear after recording.'}</p></> : <p className="text-[11px] text-muted-foreground">Your words will appear here, in both languages.</p>}</div>
    </div>
    <Button variant="link" size="sm" className="mt-1 h-7 text-[10px]" onClick={() => setFallback(true)}>Test Live Parser with Custom Text <ArrowUpRight className="size-3" /></Button>

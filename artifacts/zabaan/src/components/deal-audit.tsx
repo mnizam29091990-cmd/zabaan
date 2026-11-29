@@ -7,6 +7,7 @@ import { VoiceIndicator } from '@/components/voice-indicator';
 import { refereeAudio } from '@/lib/audioEngine';
 import { nativeAuditPrompt, englishAuditPrompt } from '@/lib/bilingual';
 import { rupees } from '@/types/deal';
+import { VoiceWaveform } from '@/components/voice-waveform';
 export function DealAudit() {
  const { terms, transcript, liveTranscript, english, demo, language, applyFix, startRecording, stopRecording, recording, lockDeal, busy, newDeal, setFallback, playDemo } = useZabaan();
  if (!terms) return null;
@@ -16,7 +17,7 @@ export function DealAudit() {
    <h1 className="flex items-center gap-2 text-base font-bold text-primary"><Mic className="size-5" />Mic is working!</h1>
    <p className="mt-3 break-words text-sm leading-6">Heard: ‘{transcript}’. Now speak a full deal (work, total ₹, advance, balance, materials, deadline) or pick a 1-Tap Demo.</p>
    <Button className="mt-4 w-full text-xs" onClick={recording ? stopRecording : startRecording}><Mic />{recording ? 'Stop & Check Deal' : 'Record Full Deal'}</Button>
-   {recording && <p className="mt-3 break-words text-xs text-primary" aria-live="polite">Listening… {liveTranscript}</p>}
+   {recording && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">Listening… {liveTranscript}</p></div>}
   </section>
   <div className="mt-5 space-y-2">{demoScenarios.map(scenario => <Button key={scenario.id} variant="outline" className="w-full text-xs" onClick={() => playDemo(scenario)}><Play />{scenario.location} · {scenario.title}</Button>)}</div>
   <Button variant="link" className="mt-3 h-auto w-full whitespace-normal text-[10px]" onClick={() => setFallback(true)}>Test Live Parser with Custom Text</Button>
@@ -42,7 +43,7 @@ export function DealAudit() {
    {demo && <Button className="mt-2 h-10 w-full text-xs" onClick={applyFix}><Play />Play 5-Sec Voice Fix</Button>}
   </section> : <div className="mt-5 flex items-start gap-3 rounded-lg border border-primary/20 bg-accent p-4"><Check className="size-5 shrink-0 text-primary" /><div><h2 className="text-sm font-semibold text-primary">A promise with no gaps.</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">{language === 'tenglish' ? 'అన్ని వివరాలు ఖరారు.' : 'सभी शर्तें तय हैं।'} All three checks passed.</p></div></div>}
   <Button variant="link" className="mt-2 h-auto w-full whitespace-normal text-[10px]" onClick={() => setFallback(true)}>Test Live Parser with Custom Text</Button>
-  {recording && <p className="mt-3 break-words text-center text-xs text-primary" aria-live="polite">Listening… {liveTranscript}</p>}
+  {recording && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">Listening… {liveTranscript}</p></div>}
   <Button className="mt-5 h-auto min-h-12 w-full whitespace-normal py-3 text-xs" disabled={!ready || busy} onClick={() => void lockDeal()}><LockKeyhole />{busy ? 'Verifying & saving…' : 'Both Parties Confirm & Lock Zabaan'}</Button>
   <p className="mt-3 text-center text-[10px] leading-5 text-muted-foreground">{ready ? 'By tapping, you confirm both parties agree to these terms.' : 'All 3 checks must pass before your promise can be locked.'}</p>
  </main>;
