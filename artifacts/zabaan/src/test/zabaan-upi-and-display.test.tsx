@@ -53,6 +53,9 @@ describe('UPI payment dialog', () => {
     expect(stored.payload).not.toMatch(/NaN|undefined|"amount":0/);
     fireEvent.click(buttons[0]!);
     const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveClass('upi-payment-modal', 'relative', 'w-[92vw]', 'max-w-md', 'mx-auto', 'rounded-2xl', 'p-5');
+    expect(dialog.parentElement).toHaveClass('fixed', 'inset-0', 'flex', 'items-center', 'justify-center', 'bg-black/50', 'p-4');
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveClass('absolute', 'right-4', 'top-4');
     expect(within(dialog).getByRole('link', { name: /Open UPI App/ }).getAttribute('href')).toContain('am=22000');
     expect(dialog.textContent).not.toMatch(/₹0\b|NaN|undefined/);
   });
@@ -67,6 +70,7 @@ describe('UPI payment dialog', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /via UPI/ })[0]!);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByLabelText('UPI payment QR code').querySelector('svg')).not.toBeNull();
+    expect(within(dialog).getByLabelText('UPI payment QR code')).toHaveClass('w-44', 'h-44', 'mx-auto', 'my-3');
     const open = within(dialog).getByRole('link', { name: /Open UPI App/ });
     expect(open.getAttribute('href')).toMatch(/^upi:\/\/pay\?pa=mestri@upi&pn=.+&am=\d+&cu=INR&tn=Zabaan-/);
 

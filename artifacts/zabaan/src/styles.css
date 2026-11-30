@@ -54,6 +54,8 @@
 .app-frame { width: 100%; min-width: 0; }
 .app-frame main, .app-frame article, .app-frame dd { min-width: 0; overflow-wrap: anywhere; }
 [role="dialog"] { max-width: calc(100vw - 32px); overflow-wrap: anywhere; }
+/* The viewport safety rule must not override the UPI card's desktop width cap. */
+.upi-payment-modal[role="dialog"] { max-width: 28rem; }
 [role="dialog"] > * { min-width: 0; }
 .demo-tile { width: 100%; min-width: 0; max-width: 100%; text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 15px; white-space: normal; overflow-wrap: anywhere; min-height: 129px; height: auto; gap: 12px; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; cursor: pointer; }
 .demo-tile:hover, .demo-tile[data-active="true"] { border-color: var(--primary); background: var(--accent); }

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { Content as DialogCard } from '@radix-ui/react-dialog';
+import { Check, Copy, ExternalLink, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { isValidUpiId, upiUri } from '@/lib/display';
 import { rupees, type Milestone } from '@/types/deal';
@@ -32,12 +33,13 @@ export function UpiPayDialog({ milestone, contractor, onClose, onMarkPaid }: Pro
   }
 
   return <Dialog open={milestone !== null} onOpenChange={open => { if (!open) { onClose(); setCopied(false); setNotice(''); } }}>
-    <DialogContent className="max-h-[90dvh] w-[calc(100%-32px)] max-w-sm overflow-y-auto rounded-lg">
+    <DialogPortal><DialogOverlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <DialogCard className="upi-payment-modal relative mx-auto grid max-h-[90dvh] w-[92vw] min-w-0 max-w-md gap-3 overflow-y-auto rounded-2xl border bg-background p-5 shadow-lg">
       {milestone && <>
-        <DialogTitle>Pay {rupees(milestone.amount)} via UPI</DialogTitle>
+        <DialogTitle className="pr-8">Pay {rupees(milestone.amount)} via UPI</DialogTitle>
         <DialogDescription>{milestone.label} · {contractor}. Scan with any UPI app, or open one on this phone.</DialogDescription>
-        <div className="mx-auto grid size-[212px] place-items-center rounded-lg border bg-white p-3" aria-label="UPI payment QR code">
-          {valid ? <QRCodeSVG value={uri} size={184} level="M" marginSize={0} title={`UPI QR for ${rupees(milestone.amount)}`} /> : <p className="px-4 text-center text-xs text-warning">Enter a valid UPI ID to show the QR code.</p>}
+        <div className="mx-auto my-3 grid h-44 w-44 place-items-center rounded-lg border bg-white p-3" aria-label="UPI payment QR code">
+          {valid ? <QRCodeSVG value={uri} size={150} level="M" marginSize={0} title={`UPI QR for ${rupees(milestone.amount)}`} /> : <p className="px-2 text-center text-xs text-warning">Enter a valid UPI ID to show the QR code.</p>}
         </div>
         <div>
           <label htmlFor="upi-id" className="text-xs font-semibold">Recipient UPI ID</label>
@@ -51,6 +53,8 @@ export function UpiPayDialog({ milestone, contractor, onClose, onMarkPaid }: Pro
         {valid ? <Button variant="outline" className="h-11 w-full text-xs" asChild><a href={uri}>Open UPI App <ExternalLink /></a></Button> : <Button variant="outline" className="h-11 w-full text-xs" disabled>Open UPI App <ExternalLink /></Button>}
         <Button className="h-11 w-full text-xs" onClick={markPaid} disabled={milestone.status === 'Completed'}><Check />{milestone.status === 'Completed' ? 'Milestone already completed' : 'Mark Milestone Paid'}</Button>
       </>}
-    </DialogContent>
+      <DialogClose className="absolute right-4 top-4 cursor-pointer rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"><X className="size-4" /><span className="sr-only">Close</span></DialogClose>
+    </DialogCard>
+    </DialogOverlay></DialogPortal>
   </Dialog>;
 }
