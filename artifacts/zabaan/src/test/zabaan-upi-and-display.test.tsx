@@ -59,7 +59,7 @@ describe('UPI payment dialog', () => {
   it('shows a live QR, follows the edited UPI ID, and marks the milestone paid', async () => {
     render(<ZabaanProvider><Screens /></ZabaanProvider>);
     fireEvent.click(screen.getByRole('button', { name: /Vijayawada/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Play 5-Sec Voice Fix/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Play 5-Sec Voice Fix/ }, { timeout: 2500 }));
     fireEvent.click(screen.getByRole('button', { name: /Both Parties Confirm/ }));
     await screen.findByRole('heading', { name: 'A promise, made solid.' });
     const hashBefore = JSON.parse(localStorage.getItem('zabaan-deals-v1')!)[0].hash;

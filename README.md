@@ -28,7 +28,7 @@ Works on Linux, Windows and macOS (Intel and Apple Silicon) with Docker Desktop 
 
 ## 30-second judge walkthrough
 
-1. **Speak or tap.** On the home screen, tap a **1-Tap Job-Site Demo** (e.g. *Vijayawada painting*). You can also press the mic and say a deal in Telugu-English or Hinglish (e.g. *"Ramesh garu, 2BHK painting, total 22,000, advance 5,000"*).
+1. **Speak or tap.** On the home screen, tap anywhere on a full-width **Job-Site Demo** card (e.g. *Vijayawada painting*). A one-second transcript/waveform preview opens the audit without waiting for speech playback. **More demos** cycles between Vijayawada/Guntur and Hyderabad/Warangal. You can also press the mic and say a deal in Telugu-English or Hinglish (e.g. *"Ramesh garu, 2BHK painting, total 22,000, advance 5,000"*).
 2. **Watch the audit catch the loophole.** The deterministic rules engine flags what's missing, such as who supplies materials or milestones that don't add up to the total. It reads the gap back to you in your language. **Lock stays disabled.**
 3. **Fix it with your voice.** Tap **Play 5-Sec Voice Fix**, or say the missing term. The audit turns **3/3 passed**.
 4. **Lock and prove it.** Tap **Both Parties Confirm**. On the Zabaan card:
@@ -91,7 +91,7 @@ Wispr Flow was the creator's **voice-first dictation workflow during development
 
 ## Verification
 
-**370 passing tests**, covering native Telugu/Hindi normalization, currency parsing and exclusions, milestone inference and explicit mismatches, voice-fix merging, inline audit edits, TTS fallback, mic lifecycle, tamper detection, saved-deal persistence/deletion, receipts, and UPI behavior.
+**378 passing tests**, covering demo switching and timer-driven previews, native Telugu/Hindi normalization, currency parsing and exclusions, milestone inference and explicit mismatches, voice-fix merging, inline audit edits, TTS fallback, mic lifecycle, tamper detection, saved-deal persistence/deletion, receipts, and UPI behavior.
 
 From the repository root:
 

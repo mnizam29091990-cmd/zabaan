@@ -55,9 +55,8 @@
 .app-frame main, .app-frame article, .app-frame dd { min-width: 0; overflow-wrap: anywhere; }
 [role="dialog"] { max-width: calc(100vw - 32px); overflow-wrap: anywhere; }
 [role="dialog"] > * { min-width: 0; }
-.demo-tile { width: 220px; min-width: 220px; text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 15px; white-space: normal; height: 129px; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; }
-.demo-tile:hover { border-color: var(--primary); background: var(--card); }
-.demo-strip { max-width: 100%; min-width: 0; scrollbar-width: none; } .demo-strip::-webkit-scrollbar { display: none; }
+.demo-tile { width: 100%; min-width: 0; max-width: 100%; text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 15px; white-space: normal; overflow-wrap: anywhere; min-height: 129px; height: auto; gap: 12px; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; cursor: pointer; }
+.demo-tile:hover, .demo-tile[data-active="true"] { border-color: var(--primary); background: var(--accent); }
 .contract-card { border: 1px solid var(--border); background: var(--card); border-radius: 8px; overflow: hidden; }
 .proof-code { overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--font-mono); font-size: 11px; }
 @keyframes pulse-record { 0% { transform: scale(.93); opacity: 1; } 100% { transform: scale(1.15); opacity: .15; } }

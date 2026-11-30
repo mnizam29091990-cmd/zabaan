@@ -12,7 +12,7 @@ function announce(label: string) { voiceLabel = label; listeners.forEach(listene
 export function stopAudio() {
  generation += 1;
  if (typeof window === 'undefined') return;
- if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+ window.speechSynthesis?.cancel();
  if (activeAudio) { activeAudio.pause(); activeAudio.removeAttribute('src'); activeAudio.load(); activeAudio = null; }
 }
 async function availableVoices(): Promise<SpeechSynthesisVoice[]> {

@@ -32,7 +32,7 @@ describe('Migrated agreement flow', () => {
   it('audits, fixes, locks, verifies and reopens a saved deal after remount', async () => {
     const app = mountApp();
     fireEvent.click(screen.getByRole('button', { name: /Vijayawada/ }));
-    expect(screen.getByRole('heading', { name: /Loophole Caught/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Loophole Caught/ }, { timeout: 2500 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Both Parties Confirm/ })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /Play 5-Sec Voice Fix/ }));
     expect(screen.getByText('3/3 passed')).toBeInTheDocument();
