@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { ChevronRight, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useZabaan } from '@/context/zabaan-context';
 import { rupees } from '@/types/deal';
 
 export function SavedDealsDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
  const { saved, reopen, deleteDeal } = useZabaan(); const [error, setError] = useState('');
- return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-[90%] overflow-y-auto">
-  <SheetTitle>Saved Deals <span className="text-primary">({saved.length})</span></SheetTitle>
-  <SheetDescription className="mt-2">Your promises, kept on this device. Deleting removes this device’s saved copy.</SheetDescription>
+ return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent>
+  <DialogTitle>Saved Deals <span className="text-primary">({saved.length})</span></DialogTitle>
+  <DialogDescription className="mt-2">Your promises, kept on this device. Deleting removes this device’s saved copy.</DialogDescription>
   {error && <p role="alert" className="mt-3 text-xs text-destructive">{error}</p>}
   <div className="mt-6 space-y-3">{saved.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No promises locked yet.</p> : saved.map(deal => {
    const paid = deal.terms.milestones.filter(m => m.status !== 'Pending').length;
@@ -27,5 +27,5 @@ export function SavedDealsDrawer({ open, onOpenChange }: { open: boolean; onOpen
     }}><Trash2 className="size-3" />Delete</Button>
    </article>;
   })}</div>
- </SheetContent></Sheet>;
+ </DialogContent></Dialog>;
 }

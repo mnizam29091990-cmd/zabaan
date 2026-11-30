@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Content as DialogCard } from '@radix-ui/react-dialog';
-import { Check, Copy, ExternalLink, X } from 'lucide-react';
+import { Check, Copy, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { isValidUpiId, upiUri } from '@/lib/display';
 import { rupees, type Milestone } from '@/types/deal';
@@ -33,8 +32,7 @@ export function UpiPayDialog({ milestone, contractor, onClose, onMarkPaid }: Pro
   }
 
   return <Dialog open={milestone !== null} onOpenChange={open => { if (!open) { onClose(); setCopied(false); setNotice(''); } }}>
-    <DialogPortal><DialogOverlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <DialogCard className="upi-payment-modal relative mx-auto grid max-h-[90dvh] w-[92vw] min-w-0 max-w-md gap-3 overflow-y-auto rounded-2xl border bg-background p-5 shadow-lg">
+    <DialogContent className="upi-payment-modal gap-3">
       {milestone && <>
         <DialogTitle className="pr-8">Pay {rupees(milestone.amount)} via UPI</DialogTitle>
         <DialogDescription>{milestone.label} · {contractor}. Scan with any UPI app, or open one on this phone.</DialogDescription>
@@ -53,8 +51,6 @@ export function UpiPayDialog({ milestone, contractor, onClose, onMarkPaid }: Pro
         {valid ? <Button variant="outline" className="h-11 w-full text-xs" asChild><a href={uri}>Open UPI App <ExternalLink /></a></Button> : <Button variant="outline" className="h-11 w-full text-xs" disabled>Open UPI App <ExternalLink /></Button>}
         <Button className="h-11 w-full text-xs" onClick={markPaid} disabled={milestone.status === 'Completed'}><Check />{milestone.status === 'Completed' ? 'Milestone already completed' : 'Mark Milestone Paid'}</Button>
       </>}
-      <DialogClose className="absolute right-4 top-4 cursor-pointer rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"><X className="size-4" /><span className="sr-only">Close</span></DialogClose>
-    </DialogCard>
-    </DialogOverlay></DialogPortal>
+    </DialogContent>
   </Dialog>;
 }

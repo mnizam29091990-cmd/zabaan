@@ -91,7 +91,7 @@ Wispr Flow was the creator's **voice-first dictation workflow during development
 
 ## Verification
 
-**378 passing tests**, covering demo switching and timer-driven previews, native Telugu/Hindi normalization, currency parsing and exclusions, milestone inference and explicit mismatches, voice-fix merging, inline audit edits, TTS fallback, mic lifecycle, tamper detection, saved-deal persistence/deletion, receipts, and UPI behavior.
+**382 passing tests**, covering shared compact dialogs, demo switching and timer-driven previews, native Telugu/Hindi normalization, currency parsing and exclusions, milestone inference and explicit mismatches, voice-fix merging, inline audit edits, TTS fallback, mic lifecycle, tamper detection, saved-deal persistence/deletion, receipts, and UPI behavior.
 
 From the repository root:
 

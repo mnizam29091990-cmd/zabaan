@@ -43,6 +43,11 @@ describe('Migrated agreement flow', () => {
     expect(screen.getByText(/IST$/).textContent).toMatch(/^\d{2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (am|pm) IST$/i);
     fireEvent.click(screen.getByRole('button', { name: /Copy Hash & Verify/ }));
     await screen.findByText('Verified — payload matches the SHA-256 proof.');
+    const proofDialog = screen.getByRole('dialog');
+    expect(proofDialog).toHaveClass('zabaan-modal-card', 'max-w-md', 'max-h-[85vh]');
+    expect(proofDialog.querySelector('code')).toHaveClass('break-all', 'font-mono', 'text-xs');
+    expect(proofDialog.querySelector('pre')).toHaveClass('break-words', 'whitespace-pre-wrap', 'text-xs');
+    expect(screen.getByRole('button', { name: 'Copy hash & payload' })).toHaveClass('w-full');
     const original = JSON.parse(localStorage.getItem('zabaan-deals-v1')!);
     // Raw ISO stays inside the hashed payload so verification is deterministic.
     expect(original[0].payload).toContain(original[0].timestamp);

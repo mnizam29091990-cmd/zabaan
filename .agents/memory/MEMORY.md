@@ -1,2 +1,3 @@
 - [Speech fallback language](speech-fallback.md) — English voices should speak English, not Romanized regional prompts.
 - [Payment inference policy](payment-inference.md) — Recover missing/corrupted amounts without hiding genuine explicit mismatches.
+- [Modal consistency](modal-consistency.md) — All app dialogs should reuse the same compact, centered treatment, not isolated per-feature fixes.

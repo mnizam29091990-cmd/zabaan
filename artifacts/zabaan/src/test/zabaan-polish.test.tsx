@@ -35,8 +35,10 @@ describe('Reversible proof demo', () => {
   localStorage.setItem('zabaan-deals-v1', JSON.stringify([deal]));
   const before = localStorage.getItem('zabaan-deals-v1');
   render(<ProofSimulation payload={deal.payload} hash={deal.hash} />);
+  expect(screen.getByRole('button', { name: 'Simulate ₹1,000 Tamper' })).toHaveClass('w-full');
   fireEvent.click(screen.getByRole('button', { name: 'Simulate ₹1,000 Tamper' }));
   await screen.findByText('Integrity Mismatch Detected');
+  expect(screen.getByRole('button', { name: 'Restore Original' })).toHaveClass('w-full');
   expect(screen.getByText('Original locked hash')).toBeInTheDocument();
   expect(screen.getByText('Recalculated hash')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Restore Original' }));
