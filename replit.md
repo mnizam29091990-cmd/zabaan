@@ -5,9 +5,11 @@ An imported bilingual, voice-first construction agreement app. Preserve the exis
 ## Web app
 
 - The original app lives in `artifacts/zabaan` and is served at `/`.
-- Start it with the managed workflow `artifacts/zabaan: web`.
+- Install its dependencies with `pnpm install --filter @workspace/zabaan... --frozen-lockfile`.
+- Run the managed workflow `artifacts/zabaan: web` to start the preview.
 - Run its tests with `pnpm --filter @workspace/zabaan test`.
 - Run its typecheck with `pnpm --filter @workspace/zabaan run typecheck`.
+- Node.js 22 is selected in `.replit`, matching the app's documented runtime requirement.
 - Original source is retained in `.migration-backup/` for comparison.
 - This is a browser-only app: speech recognition/synthesis, deterministic agreement checks, SHA-256 proofs, and localStorage saved deals. No backend, accounts, API keys, or database are needed for current features.
 - Saved deals stay in the browser that created them; they do not move automatically between domains or devices.
@@ -26,7 +28,7 @@ An imported bilingual, voice-first construction agreement app. Preserve the exis
 
 ## Stack
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
+- pnpm workspaces, Node.js 22, TypeScript 5.9
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
