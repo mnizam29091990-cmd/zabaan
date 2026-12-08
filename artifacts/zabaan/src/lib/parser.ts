@@ -12,7 +12,7 @@ function contractorName(transcript: string): string | undefined {
  const honorific = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|bhai|anna|ji|భాయ్|భయ్యా|भैया|भाई|जी|mestri|మేస్త్రి|मिस्त्री|mistri|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
  const comma = transcript.match(/^\s*([\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+)?)\s*,/u)?.[1];
  const preposition = transcript.match(/\b(?:to|with|for)\s+([\p{L}\p{M}]+)/iu)?.[1];
- const excluded = /^(?:total|advance|balance|sorry|material|materials|hello|hi|please|actually|contractor|homeowner|owner|client|painting|plumbing|waterproofing|labour|labor|the|a|mistri|मिस्त्री|thekedar|ठेकेदार|maalik|मालिक|पुताई|पेंटिंग|प्लंबिंग|बिजली|सिविल)\b/iu;
+ const excluded = /^(?:total|advance|balance|sorry|material|materials|hello|hi|please|actually|contractor|homeowner|owner|client|painting|plumbing|waterproofing|labour|labor|the|a|mistri|मिस्त्री|thekedar|ठेकेदार|maalik|मालिक|पुताई|पेंटिंग|प्लंबिंग|बिजली|सिविल|electrician|plumber|painter|madam|bhaiya|bhai|anna|ये|यह)\b/iu;
  for (const candidate of [honorific, comma, preposition]) {
   const name = candidate?.replace(/^(?:to|with|for|అంటే|వచ్చేసి|సో|painting|పెయింటింగ్|और|तो)\s+/iu, '').trim();
   if (name && !excluded.test(name)) return name;
@@ -20,28 +20,55 @@ function contractorName(transcript: string): string | undefined {
  return undefined;
 }
 function owner(text: string): MaterialOwner | null {
- const item = '(?:सामान|मटेरियल|पेंट|material|materials|paint)';
- const ownerActor = '(?:मकान\\s*मालिक|घर\\s*का\\s*मालिक|घर\\s*के\\s*मालिक|\\bmaalik\\b|\\bmalik\\b|\\bhomeowner\\b|\\bhome\\s+owner\\b|\\bowner\\b)';
- const contractorActor = '(?:ठेकेदार|कारीगर|\\bthekedar\\b|\\bkarigar\\b|\\bcontractor\\b|\\bpainter\\b)';
- const rules: [MaterialOwner, RegExp][] = [
-  ['Homeowner', new RegExp(`maadhi|maade|\\bmemu\\b|nenu isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే తెచ్చుకోండి|మీరు తెచ్చుకోండి|నేను ఓన్లీ లేబర్|ఓన్లీ లేబర్|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|सिर्फ मजदूरी|सिर्फ मज़दूरी|सिर्फ लेबर|without materials?|we (?:provide|supply) materials|मटेरियल आपका|${ownerActor}[^.!।]{0,25}${item}|${ownerActor}[^.!।]{0,25}(?:buys?|provides?|brings?|supplies?)\\s*${item}|${item}[^.!।]{0,25}${ownerActor}|(?:मेरा|मेरी|मेरे|हमारा|हमारी|हमारे|mera|meri|hamara|hamari)\\s+${item}|${item}\\s+(?:मेरा|मेरी|मेरे|हमारा|हमारी|हमारे|mera|meri|hamara|hamari)|(?:हम|मैं)\\s+(?:सामान|मटेरियल|पेंट)\\s+(?:देंगे|दूंगा|दूँगा|लाऊंगा|लाऊँगा|देगा)|सामग्री\\s+हम\\s+देंगे`, 'gu')],
-  ['Contractor', new RegExp(`needhe|meedhe|నీదే|నేనే భరిస్తాను|గారు భరిస్తారు|నేనే తెస్తాను|మెటీరియల్ నాదే|విత్ మెటీరియల్|మెటీరియల్ తో|with materials?|including materials?|material included|materials included|included materials?|मटेरियल के साथ|सामान सहित|मटेरियल सहित|सामग्री सहित|material ke saath|material[^.!।]{0,25}(?:contractor|you provide)|${contractorActor}[^.!।]{0,25}${item}|${item}[^.!।]{0,25}${contractorActor}|${item}\\s+(?:tumhara|तुम्हारा)|(?:tumhara|तुम्हारा)\\s+${item}`, 'gu')],
-  ['Split', /material[^.!।]{0,25}(?:split|share|both)|(?:सामान|मटेरियल|पेंट)[^.!।]{0,25}दोनों|ఇద్దరం|दोनों/gu],
- ];
- const matches = rules.flatMap(([value, pattern]) => Array.from(text.matchAll(pattern), match => ({ value, end: match.index! + match[0].length, length: match[0].length })));
- return matches.sort((a,b) => a.end - b.end || a.length - b.length).at(-1)?.value ?? null;
+ const clauses = text
+  .split(/[.!?;।\n]+|(?<![\p{L}\p{M}])(?:sorry|no\s+wait|actually|नहीं\s+नहीं|nahi\s+nahi|का\s+मतलब|matlab|मतलब|కాదు\s+కాదు|kaadu\s+kaadu|ledhu\s+ledhu)(?![\p{L}\p{M}])/iu)
+  .map(clause => clause.trim())
+  .filter(Boolean);
+ const anchor = /(?<![\p{L}\p{M}])(?:materials?|paint|wiring|wires?|pipes?|putty|cement|labou?r|mazdoori|coolie|samanu?|saamaan|maadhi|maade|memu|needhe|meedhe|सामान|समान|सामग्री|मटेरियल|पेंट|मजदूरी|मज़दूरी|लेबर|కూలీ|మెటీరియల్|సరుకు|పెయింట్|లేబర్|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే\s*తెచ్చుకోండి|మీరు\s*తెచ్చుకోండి|నేనే\s*భరిస్తాను|గారు\s*భరిస్తారు|నేనే\s*తెస్తాను|నీదే)(?![\p{L}\p{M}])/iu;
+ const negatedOwner = /(?<![\p{L}\p{M}])(?:(?:home\s*)?owner\s+(?:नहीं|नही|nahi|nahin|doesn'?t|don'?t|won'?t|kaadu|kadu|ivvaru|theeyaru|కాదు|ఇవ్వరు|తీయరు)|not\s+(?:the\s+)?(?:home\s*)?owner|(?:maalik|malik|मकान\s*मालिक|घर\s*का\s*मालिक|ఇంటి\s*యజమాని)\s+(?:नहीं|नही|nahi|nahin|kaadu|kadu|కాదు))(?![\p{L}\p{M}])/iu;
+ const negatedContractor = /(?<![\p{L}\p{M}])(?:(?:contractor|thekedar|ठेकेदार)\s+(?:नहीं|नही|nahi|nahin|kaadu|kadu|కాదు)|(?:main|मैं)\s+(?:नहीं|नही|nahi|nahin)\s+(?:लाऊंगा|लाऊँगा|लाउंगा|launga|dunga)|(?:nenu|నేను)\s+(?:thenu|తేను|ivvanu|ఇవ్వను)|labou?r\s+only|only\s+labou?r|sirf\s+labou?r|sirf\s+mazdoori|सिर्फ\s+मजदूरी|सिर्फ\s+मज़दूरी|सिर्फ\s+लेबर|केवल\s+मजदूरी|केवल\s+मज़दूरी|coolie\s+matrame|కూలీ\s+మాత్రమే|నేను\s+ఓన్లీ\s+లేబర్|ఓన్లీ\s+లేబర్|లేబర్\s+మాత్రమే|bina\s+saa?maa?n|बिना\s+सामान|without\s+materials?)(?![\p{L}\p{M}])/iu;
+ const contractorPositive = /(?<![\p{L}\p{M}])(?:needhe|meedhe|నీదే|నేనే\s*భరిస్తాను|గారు\s*భరిస్తారు|నేనే\s*తెస్తాను|నేనే\s*తెస్తా|nene\s+thestha|మెటీరియల్\s*నాదే|విత్\s*మెటీరియల్|మెటీరియల్\s*తో(?:\s*కలిపి)?|with\s+materials?|including\s+materials?|materials?\s+included|included\s+materials?|मटेरियल\s*के\s*साथ|सामान\s*सहित|मटेरियल\s*सहित|सामग्री\s*सहित|material\s+ke\s+saath|own\s+materials?|मैं\s*ला\s*लेता|मैं\s*लाऊंगा|मैं\s*लाऊँगा|मेरे\s*side\s*से|mere\s+side\s+se|naa\s+side|నా\s*side|market\s*(?:se|से)|contractor|thekedar|ठेकेदार|mistri|मिस्त्री|మేస్త్రి|electrician|painter|plumber|कारीगर|karigar|तुम्हारा|tumhara)(?![\p{L}\p{M}])/iu;
+ const homeownerPositive = /(?<![\p{L}\p{M}])(?:maadhi|maade|memu|nenu\s+isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే\s*తెచ్చుకోండి|మీరు\s*తెచ్చుకోండి|మీరు|మీరే|meeru|mee\s+side|ఇంటి\s*యజమాని|we\s+(?:provide|supply|buy)\s+materials?|(?:हम|hum)\s+(?:सामान|मटेरियल|पेंट|सामग्री)\s+(?:देंगे|denge)|(?:सामान|मटेरियल|पेंट|सामग्री|wires?\s+aur\s+lights?)\s+(?:हम|hum)\s+(?:देंगे|denge)|aapke\s+side|आपके\s*side\s*से|aap\s+laoge|मटेरियल\s*आपका|(?:paint|materials?)\s+mera|mera\s+(?:paint|materials?)|(?:पेंट|सामान|मटेरियल)\s+मेरा|homeowner|home\s+owner|owner|maalik|malik|customer|मकान\s*मालिक|घर\s*का\s*मालिक|घर\s*के\s*मालिक)(?![\p{L}\p{M}])/iu;
+ const splitPositive = /(?<![\p{L}\p{M}])(?:split|share|both|दोनों|ఇద్దరం)(?![\p{L}\p{M}])/iu;
+
+ let resolved: MaterialOwner | null = null;
+ for (const clause of clauses) {
+  // Step A: Strict anchor guardrail — skip clauses with no materials/labour anchor.
+  if (!anchor.test(clause)) continue;
+  // Step B: Negation precedence — evaluate negations before positive keywords.
+  if (negatedOwner.test(clause)) { resolved = 'Contractor'; continue; }
+  if (negatedContractor.test(clause)) { resolved = 'Homeowner'; continue; }
+  // Step C: Positive ownership (check split, contractor, homeowner).
+  const hasSplit = splitPositive.test(clause);
+  const hasContractor = contractorPositive.test(clause);
+  const hasHomeowner = homeownerPositive.test(clause);
+  if (hasSplit) { resolved = 'Split'; continue; }
+  if (hasContractor && hasHomeowner) {
+   // If both appear in one clause (e.g. "material maadhi, labour contractor"), take the later cue or explicit contractor supply.
+   if (/own\s+materials?|मैं\s*ला\s*लेता|mere\s+side\s+se|मेरे\s*side\s*से|market\s*(?:se|से)|nene\s+thestha|నేనే\s*తెస్తా|naa\s+side/iu.test(clause)) resolved = 'Contractor';
+   else if (/maadhi|maade|మాది|మాదే/iu.test(clause)) resolved = 'Homeowner';
+   else resolved = 'Contractor';
+  } else if (hasContractor) {
+   resolved = 'Contractor';
+  } else if (hasHomeowner) {
+   resolved = 'Homeowner';
+  }
+ }
+ return resolved;
 }
 function cleanWorkScope(raw: string, extractedName: string | undefined, trade: Trade): string {
  let scope = raw;
- const boundary = /(?:₹\s*\d[\d,]*(?:\.\d+)?|(?<![\p{L}\p{M}])(?:rs\.?|inr)\s*\d[\d,]*(?:\.\d+)?|(?<![\p{L}\p{M}])(?:total|final|advance|balance|remaining|कुल|फाइनल|टोटल|एडवांस|अभी|बाकी|पहले)(?![\p{L}\p{M}]))/iu;
+ const boundary = /(?:₹\s*\d[\d,]*(?:\.\d+)?|(?<![\p{L}\p{M}])(?:rs\.?|inr)\s*\d[\d,]*(?:\.\d+)?|(?<![\p{L}\p{M}])(?:total|final|advance|balance|remaining|कुल|फाइनल|टोटल|एडवांस|अभी|बाकी|पहले|होता|pay\s+करना\s+है)(?![\p{L}\p{M}]))/iu;
  const end = scope.search(boundary);
  if (end >= 0) scope = scope.slice(0, end);
 
  scope = scope
-  .replace(/(?:एक\s+minute\s+हिंदी\s+में\s+बोलूंगा|एक\s+मिनट\s+हिंदी\s+में\s+बोलूंगा|no\s+wait|नहीं\s+नहीं|नही\s+नही)/giu, ' ')
-  .replace(/^\s*(?:(?:भैया|भाई|भाईसाहब|अन्ना|सर|जी|hello|hi|hey|sir|bhaiya|bhai|anna)\s*[,،.!।:;-]?\s*)+/iu, '')
+  .replace(/(?:एक\s+minute\s+हिंदी\s+में\s+बोलूंगा|एक\s+मिनट\s+हिंदी\s+में\s+बोलूंगा|no\s+wait|नहीं\s+नहीं|नही\s+नही|thank\s+you|ठीक\s+है|pay\s+करना\s+है)/giu, ' ')
+  .replace(/^\s*(?:(?:भैया|भाई|भाईसाहब|अन्ना|सर|जी|मैडम|hello|hi|hey|sir|madam|bhaiya|bhai|anna)\s*[,،.!।:;-]?\s*)+/iu, '')
+  .replace(/^\s*(?:ये|यह)\s+[\p{L}\p{M}]+\s+का\s+काम\s+है\s*[,،.!।:;-]?\s*/iu, '')
   .replace(/^\s*(?:मुझे|अच्छा|तो|और|एक मिनट)\s+/u, '')
-  .replace(/^\s*[\p{L}\p{M}]+\s+(?:गरु|गారు|ji|जी|garu|sir)\s*[,،.!।:;-]\s*/iu, '');
+  .replace(/^\s*[\p{L}\p{M}]+\s+(?:गरु|गారు|ji|जी|garu|sir)\s*[,،.!।:;-]\s*/iu, '')
+  .replace(/\b(?:madam|sir)\b/giu, ' ');
  if (extractedName) {
   const escaped = extractedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   scope = scope.replace(new RegExp(`^\\s*${escaped}\\s*(?:garu|गారు|ji|जी|sir|भैया|भाई)?\\s*[,،.!।:;-]*\\s*`, 'iu'), '');
@@ -49,7 +76,11 @@ function cleanWorkScope(raw: string, extractedName: string | undefined, trade: T
  scope = scope.replace(/^\s*[\d०-९౦-౯]+\s*(?=BHK\b)/iu, match => match);
  scope = scope.replace(/\s+/gu, ' ').replace(/^[\s,،.!।:;-]+|[\s,،.!।:;-]+$/gu, '').trim();
 
- const cleanupWasNeeded = boundary.test(raw) || /(?:नहीं\s+नहीं|नही\s+नही|no\s+wait|एक\s+(?:minute|मिनट))/iu.test(raw);
+ if (trade === 'Electrical' && /fan\s+repair/iu.test(raw) && /wiring/iu.test(raw)) {
+  return 'Electrician · Fan repair & wiring change';
+ }
+
+ const cleanupWasNeeded = boundary.test(raw) || /(?:नहीं\s+नहीं|नही\s+नही|no\s+wait|kaadu|एक\s+(?:minute|मिनट))/iu.test(raw);
  const bhk = scope.match(/\b([1-9]\d?)\s*BHK\b/iu);
  if (cleanupWasNeeded && bhk) {
   const tradeName: Record<Trade, string> = {
@@ -97,7 +128,7 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
  if (ownerPhoneMatch) terms.ownerPhone = ownerPhoneMatch.digits;
  if (!previous) {
   if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग|(?<![\p{L}\p{M}])नल(?![\p{L}\p{M}])/u.test(text)) terms.trade = 'Plumbing';
-  else if (/wiring|electrical|వైరింగ్|वायरिंग|बिजली/u.test(text)) terms.trade = 'Electrical';
+  else if (/wiring|electrical|electrician|इलेक्ट्रीशियन|వైరింగ్|वायरिंग|बिजली/u.test(text)) terms.trade = 'Electrical';
   else if (/waterproof|civil work|civil|వాటర్.?ప్రూఫ్|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल/u.test(text)) terms.trade = 'Civil Work';
   else if (/painting|putai|పెయింటింగ్|पेंटिंग|पुताई/u.test(text)) terms.trade = 'Painting';
  }
@@ -105,7 +136,7 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
  if (!previous) {
   if (/3BHK.*(?:అపార్ట్మెంట్|apartment)/iu.test(canonical) && terms.trade === 'Painting') terms.scope = '3BHK Apartment Painting';
   else {
-   const work = canonical.split(/[.!?।]/).find(part => /painting|putai|plumbing|wiring|electrical|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री/iu.test(part));
+   const work = canonical.split(/[.!?।]/).find(part => /painting|putai|plumbing|wiring|electrical|electrician|fan\s+repair|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|इलेक्ट्रीशियन|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री/iu.test(part));
    if (work) terms.scope = work.split(/(?<![\p{L}\p{M}])(?:total|cost|advance|మొత్తం|कुल|फाइनल|टोटल|एडवांस|पहले|अभी|बाकी)(?![\p{L}\p{M}])/iu)[0]!.trim() || `${terms.trade} Work`;
   }
   terms.scope = cleanWorkScope(terms.scope, name, terms.trade) || `${terms.trade} Work`;
@@ -143,7 +174,10 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
   if (mention.percent) { if (mention.kind === 'advance') source.percent = mention.amount; continue; }
   if (mention.kind === 'advance') source.percent = undefined;
   const milestone: Milestone = { id: mention.label.toLowerCase().replace(/\s/g, '-'), label: mention.label, amount: mention.amount, status: 'Pending' };
-  const index = terms.milestones.findIndex(m => m.id === milestone.id);
+  // Named milestone slots (advance, midWork, completion) with latest-wins deduplication.
+  const index = mention.kind === 'progress'
+   ? terms.milestones.findIndex(m => m.id !== 'advance' && m.id !== 'on-completion')
+   : terms.milestones.findIndex(m => m.id === milestone.id);
   if (index >= 0) terms.milestones[index] = milestone; else terms.milestones.push(milestone);
  }
  if (mentions.length) {

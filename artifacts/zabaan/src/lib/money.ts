@@ -1,10 +1,11 @@
 export type MoneyRole = 'total' | 'advance' | 'progress' | 'balance' | 'unknown';
 export interface MoneyMention { amount: number; kind: MoneyRole; label: string; percent: boolean; currency: boolean }
-const total = 'total|final|full|deal|package|quote|estimate|rate|cost|budget|mottam|mottham|poora|kul|మొత్తం|టోటల్|ఫైనల్|कुल|फाइनल|टोटल';
-const advance = 'advance|token|booking|initial|upfront|first|ippudu|mundu|abhi|pehle|starting|అడ్వాన్స్|ముందుగా|ఇప్పుడు|एडवांस|अडवांस|अग्रिम|पहले|अभी';
-const balance = 'balance|remaining|rest|after completion|completion|later|work ayyaka|taruvatha|kaam ke baad|baad mein|last|finish hone par|బ్యాలెన్స్|మిగిలిన|అయ్యాక|బాకీ|बाकी|बाद में|खत्म(?: होने पर)?|अंत|after';
-const progress = 'after wiring|wiring ke baad|wiring|వైరింగ్(?:\\s*(?:తర్వాత|అయ్యాక))?|वायरिंग(?:\\s*के\\s*बाद)?|పుట్టీ(?:\\s*తర్వాత)?|after putty|తర్వాత|बाद(?!\\s+में)|बीच';
-const cues = new RegExp(`(?<![\\p{L}\\p{M}])(?:${total}|${advance}|after completion|${progress}|${balance})(?![\\p{L}\\p{M}])`, 'gu');
+const clauseBreak = /[.!?।,;\n]+|(?<![\p{L}\p{M}])(?:sorry|no\s+wait|actually|नहीं\s+नहीं|nahi\s+nahi|का\s+मतलब|matlab|मतलब|కాదు\s+కాదు|kaadu\s+kaadu|ledhu\s+ledhu|kaadu)(?![\p{L}\p{M}])/iu;
+const total = 'total|final|full|deal|package|quote|estimate|rate|cost|budget|mottam|mottham|motham|poora|kul|hota|మొత్తం|టోటల్|ఫైనల్|कुल|पूरा|होता|फाइनल|टोटल';
+const advance = 'advance|token|booking|initial|upfront|first|ippudu|ipudu|mundu|abhi|ab|pehle|starting|అడ్వాన్స్|ఎడ్వాన్స్|ముందుగా|ముందు|ఇప్పుడు|एडवांस|अडवांस|अग्रिम|पहले|अभी|अब';
+const balance = 'balance|remaining|rest|after completion|on completion|after work|completion|later|work ayyaka|pani ayyaka|taruvatha|tarvata|kaam hone ke baad|kaam ke baad|baad mein|baad me|last|finish hone par|(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\\s+(?:pay|roju|ko)|బ్యాలెన్స్|మిగిలిన|పూర్తయ్యాక|అయ్యాక|తర్వాత|బాకీ|बाकी|काम होने के बाद|काम के बाद|बाद में|खत्म(?: होने पर)?|अंत|after';
+const progress = 'after wiring|wiring ke baad|వైరింగ్\\s*(?:తర్వాత|అయ్యాక)|वायरिंग\\s*के\\s*बाद|పుట్టీ\\s*తర్వాత|after putty|halfway|aadha kaam|आधा काम|madhyalo|మధ్యలో|second coat|after primer|बीच में|at\\s+50%|50%\\s*(?:work|done|kaam|काम)';
+const cues = new RegExp(`(?<![\\p{L}\\p{M}])(?:${total}|${advance}|after completion|on completion|after work|${progress}|${balance})(?![\\p{L}\\p{M}])`, 'gu');
 const isTotal = new RegExp(`^(?:${total})$`);
 const isAdvance = new RegExp(`^(?:${advance})$`);
 const isBalance = new RegExp(`^(?:${balance})$`);
@@ -17,26 +18,39 @@ export function moneyMentions(text: string): MoneyMention[] {
   if (Number.isInteger(amount) && amount >= 1900 && amount <= 2100 && m[0].length === 4) {
    // A year is not money unless a nearby explicit payment/currency cue says otherwise.
    const prefix = text.slice(Math.max(0, m.index! - 25), m.index);
+   const suffix = text.slice(end, Math.min(text.length, end + 20));
    const directlyCued = Array.from(prefix.matchAll(cues)).some(cue => prefix.length - cue.index! - cue[0].length <= 2);
-   if (!directlyCued && !/(?:price|rupees|rs|inr|₹)\s*$/.test(prefix) && !/^\s*rupees?\b/.test(text.slice(end))) return false;
+   const suffixCued = /^\s*(?:rupees?\b|रुपये|रुपए|होता|hota\b|cost\b|total\b|final\b|में(?![\p{L}\p{M}]))/u.test(suffix);
+   if (!directlyCued && !suffixCued && !/(?:price|rupees|rs|inr|₹)\s*$/.test(prefix)) return false;
   }
   return !nonPriceUnit.test(text.slice(end)) && !/^\s*[/-]\s*\d/.test(text.slice(end));
  });
+ let prevConsumedSuffix = false;
  return amounts.map((match, index) => {
   const position = match.index!; const end = position + match[0].length;
   const previous = amounts[index - 1]; const following = amounts[index + 1];
-  const before = text.slice(previous ? previous.index! + previous[0].length : 0, position).split(/[.!?।,;]/).at(-1) ?? '';
-  const after = text.slice(end, following?.index ?? text.length).split(/[.!?।,;]/)[0] ?? '';
-  const prefix = Array.from(before.matchAll(cues)).at(-1); const suffix = Array.from(after.matchAll(cues))[0];
+  const before = text.slice(previous ? previous.index! + previous[0].length : 0, position).split(clauseBreak).at(-1) ?? '';
+  const after = text.slice(end, following?.index ?? text.length).split(clauseBreak)[0] ?? '';
+  const prefixMatches = Array.from(before.matchAll(cues));
+  const prefix = (prevConsumedSuffix && prefixMatches.length === 1 && prefixMatches[0]!.index! <= 2) ? undefined : prefixMatches.at(-1);
+  const suffix = Array.from(after.matchAll(cues))[0];
   const prefixDistance = prefix ? before.length - prefix.index! - prefix[0].length : Infinity;
   const suffixDistance = suffix?.index ?? Infinity;
-  const cue = prefixDistance <= suffixDistance ? prefix?.[0] : suffix?.[0];
+  const useSuffix = Boolean(suffix && suffixDistance < prefixDistance);
+  const cue = useSuffix ? suffix?.[0] : prefix?.[0];
   let kind: MoneyRole = 'unknown'; let label = '';
-  if (cue) {
+  // "2000 में अब 1000" / "out of 2000" refers to the total pool, not an advance payment.
+  if (/^\s*(?:rupees?\s*)?(?:में|मे|mein|me|lo|లో|out\s+of)(?![\p{L}\p{M}])/u.test(after)) {
+   kind = 'total';
+   prevConsumedSuffix = false;
+  } else if (cue) {
+   prevConsumedSuffix = useSuffix;
    if (isTotal.test(cue)) kind = 'total';
    else if (isAdvance.test(cue)) { kind = 'advance'; label = 'Advance'; }
    else if (isBalance.test(cue)) { kind = 'balance'; label = 'On completion'; }
    else { kind = 'progress'; label = /wiring|వైరింగ్|वायरिंग/.test(cue) ? 'After wiring' : /putty|పుట్టీ/.test(cue) ? 'After putty' : 'Progress payment'; }
+  } else {
+   prevConsumedSuffix = false;
   }
   // ASR often puts a full stop between an amount and "give it now".
   if (kind === 'unknown' && /^\s*[.!।]?\s*(?:ఇప్పుడు\s+ఇచ్చేయండి|pay\s+now|give\s+(?:it\s+)?now|अभी\s+दे)/u.test(text.slice(end))) { kind = 'advance'; label = 'Advance'; }
