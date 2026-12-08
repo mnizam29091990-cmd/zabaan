@@ -1,10 +1,11 @@
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseTranscript } from '@/lib/parser';
 import { auditTerms, canLock } from '@/lib/rulesEngine';
 import { nativeAuditPrompt, nativeAudioSummary, nativeSummary } from '@/lib/bilingual';
 import { demoScenarios } from '@/data/demoScenarios';
 import { ZabaanProvider, useZabaan } from '@/context/zabaan-context';
+import { DealAudit } from '@/components/deal-audit';
 
 class FakeMediaRecorder {
   static isTypeSupported(mime: string) {
@@ -207,5 +208,62 @@ describe('Hindi (Devanagari) & Hinglish Stage 0 parity', () => {
     await waitFor(() => expect(current?.language).toBe('hinglish'));
     expect(current?.terms?.totalAmount).toBe(22000);
     expect(canLock(current!.terms!)).toBe(true);
+  });
+
+  it('renders Step 02 with 2/3 checks, "Your words · आपकी बात", clean "2BHK Painting" scope, spoken loophole alert, and "(Labour only)" spelling', async () => {
+    localStorage.clear();
+    const speakMock = vi.fn();
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => [{ default: false, lang: 'hi-IN', localService: true, name: 'Google Hindi', voiceURI: 'hi-IN' }],
+      speak: speakMock,
+      cancel: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        text: string;
+        lang = '';
+        rate = 1;
+        voice: SpeechSynthesisVoice | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      },
+    );
+
+    let current: ReturnType<typeof useZabaan> | undefined;
+    function Harness() {
+      current = useZabaan();
+      return <DealAudit />;
+    }
+    render(
+      <ZabaanProvider>
+        <Harness />
+      </ZabaanProvider>,
+    );
+
+    const transcript =
+      'Hello, समझ में आ रहा है ना मेरा बात? एक minute हिंदी में बोलूंगा। भैया, 2BHK painting ₹25,000, नहीं नहीं, ₹22,000 final। अभी ₹5,000 advance, Sunday ₹17,000।';
+
+    await act(async () => {
+      current?.processText(transcript);
+      await Promise.resolve();
+    });
+
+    expect(current?.language).toBe('hinglish');
+    expect(screen.getByText('Good words. Clear terms.')).toBeInTheDocument();
+    expect(screen.queryByText('Every detail. Agreed.')).not.toBeInTheDocument();
+    expect(screen.getByText('2/3 passed')).toBeInTheDocument();
+    expect(screen.getByText('2BHK Painting')).toBeInTheDocument();
+    expect(screen.getByText('Your words · आपकी बात')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Loophole Caught/ })).toBeInTheDocument();
+    await waitFor(() => expect(speakMock).toHaveBeenCalled());
+    expect(speakMock.mock.calls[0]?.[0]?.text).toContain('सामान कौन लाएगा');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Owner buys (Labour only)' }));
+    expect(screen.getByText('Homeowner provides materials (Labour only)')).toBeInTheDocument();
+    expect(screen.getByText('3/3 passed')).toBeInTheDocument();
   });
 });
