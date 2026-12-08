@@ -1,0 +1,148 @@
+import type { DealTerms, Language, MaterialOwner, Milestone, Trade } from '@/types/deal';
+
+export type ExtractedLanguageCode = 'te-IN' | 'hi-IN' | 'en-IN';
+export type ExtractedTrade = 'painting' | 'plumbing' | 'electrical' | 'civil' | 'other';
+
+export interface ExtractedDeal {
+  detectedLanguage: ExtractedLanguageCode;
+  trade: ExtractedTrade;
+  workScope: string;
+  contractorName: string | null;
+  ownerPhone: string | null;
+  total: number | null;
+  advance: number | null;
+  midWork: number | null;
+  completion: number | null;
+  materialsOwnership: 'homeowner' | 'contractor' | null;
+  deadline: string | null;
+}
+
+export interface PreviousDealPayload {
+  detectedLanguage: ExtractedLanguageCode;
+  trade: ExtractedTrade;
+  workScope: string;
+  contractorName: string | null;
+  ownerPhone: string | null;
+  total: number | null;
+  advance: number | null;
+  midWork: number | null;
+  completion: number | null;
+  materialsOwnership: 'homeowner' | 'contractor' | null;
+  deadline: string | null;
+}
+
+const TRADE_MAP: Record<Exclude<ExtractedTrade, 'other'>, Trade> = {
+  painting: 'Painting',
+  plumbing: 'Plumbing',
+  electrical: 'Electrical',
+  civil: 'Civil Work',
+};
+
+const REVERSE_TRADE_MAP: Record<Trade, ExtractedTrade> = {
+  Painting: 'painting',
+  Plumbing: 'plumbing',
+  Electrical: 'electrical',
+  'Civil Work': 'civil',
+};
+
+export function languageFromDetectedCode(code: string | undefined): Language | undefined {
+  if (code === 'hi-IN') return 'hinglish';
+  if (code === 'te-IN') return 'tenglish';
+  return undefined;
+}
+
+export function dealTermsToPreviousPayload(terms: DealTerms, language: Language): PreviousDealPayload {
+  const advance = terms.milestones.find(m => m.id === 'advance')?.amount ?? null;
+  const completion = terms.milestones.find(m => m.id === 'on-completion')?.amount ?? null;
+  const midWork = terms.milestones.find(m => m.id !== 'advance' && m.id !== 'on-completion')?.amount ?? null;
+
+  return {
+    detectedLanguage: language === 'hinglish' ? 'hi-IN' : 'te-IN',
+    trade: REVERSE_TRADE_MAP[terms.trade],
+    workScope: terms.scope,
+    contractorName: terms.contractorName === 'Local Contractor' ? null : terms.contractorName,
+    ownerPhone: terms.ownerPhone ?? null,
+    total: terms.totalAmount > 0 ? terms.totalAmount : null,
+    advance,
+    midWork,
+    completion,
+    materialsOwnership:
+      terms.materialOwner === 'Homeowner'
+        ? 'homeowner'
+        : terms.materialOwner === 'Contractor'
+          ? 'contractor'
+          : null,
+    deadline: terms.deadline.trim() || null,
+  };
+}
+
+function mapMaterialOwner(
+  extracted: ExtractedDeal['materialsOwnership'],
+  previous?: DealTerms,
+): MaterialOwner | null {
+  if (extracted === 'homeowner') return 'Homeowner';
+  if (extracted === 'contractor') return 'Contractor';
+  return previous?.materialOwner ?? null;
+}
+
+export function applyExtractedDeal(
+  extracted: ExtractedDeal,
+  fallbackTrade: Trade,
+  previous?: DealTerms,
+): DealTerms {
+  const mappedTrade: Trade =
+    extracted.trade !== 'other' ? TRADE_MAP[extracted.trade] : (previous?.trade ?? fallbackTrade);
+
+  const hasAnyTerms =
+    extracted.total !== null ||
+    extracted.advance !== null ||
+    extracted.midWork !== null ||
+    extracted.completion !== null ||
+    extracted.materialsOwnership !== null ||
+    Boolean(extracted.deadline?.trim()) ||
+    Boolean(extracted.contractorName?.trim());
+
+  const scope =
+    extracted.workScope.trim() ||
+    previous?.scope ||
+    (hasAnyTerms ? `${mappedTrade} Work` : '');
+  const contractorName = extracted.contractorName?.trim() || previous?.contractorName || 'Local Contractor';
+  const ownerPhone = extracted.ownerPhone ?? previous?.ownerPhone;
+  const totalAmount = extracted.total ?? previous?.totalAmount ?? 0;
+  const materialOwner = mapMaterialOwner(extracted.materialsOwnership, previous);
+  const deadline = extracted.deadline?.trim() || previous?.deadline || '';
+
+  const hasExtractedMilestones =
+    extracted.advance !== null || extracted.midWork !== null || extracted.completion !== null;
+
+  let milestones: Milestone[];
+  if (hasExtractedMilestones) {
+    milestones = [];
+    if (extracted.advance !== null && extracted.advance > 0) {
+      milestones.push({ id: 'advance', label: 'Advance', amount: extracted.advance, status: 'Pending' });
+    }
+    if (extracted.midWork !== null && extracted.midWork > 0) {
+      milestones.push({ id: 'mid-work', label: 'Mid-work', amount: extracted.midWork, status: 'Pending' });
+    }
+    if (extracted.completion !== null && extracted.completion > 0) {
+      milestones.push({ id: 'on-completion', label: 'On completion', amount: extracted.completion, status: 'Pending' });
+    }
+  } else if (previous) {
+    milestones = previous.milestones.map(m => ({ ...m }));
+  } else {
+    milestones = [];
+  }
+
+  const terms: DealTerms = {
+    homeownerName: previous?.homeownerName ?? 'Homeowner',
+    contractorName,
+    trade: mappedTrade,
+    scope,
+    totalAmount,
+    materialOwner,
+    deadline,
+    milestones,
+  };
+  if (ownerPhone) terms.ownerPhone = ownerPhone;
+  return terms;
+}

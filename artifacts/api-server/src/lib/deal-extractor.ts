@@ -1,0 +1,241 @@
+export type ExtractedLanguageCode = "te-IN" | "hi-IN" | "en-IN";
+export type ExtractedTrade = "painting" | "plumbing" | "electrical" | "civil" | "other";
+export type ExtractedMaterialsOwnership = "homeowner" | "contractor" | null;
+
+export interface ExtractedDeal {
+  detectedLanguage: ExtractedLanguageCode;
+  trade: ExtractedTrade;
+  workScope: string;
+  contractorName: string | null;
+  ownerPhone: string | null;
+  total: number | null;
+  advance: number | null;
+  midWork: number | null;
+  completion: number | null;
+  materialsOwnership: ExtractedMaterialsOwnership;
+  deadline: string | null;
+}
+
+export type ExtractDealResult =
+  | { fallback: true }
+  | { fallback: false; deal: ExtractedDeal };
+
+export const SARVAM_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions";
+export const SARVAM_EXTRACTOR_MODEL = "sarvam-105b-conversations";
+export const EXTRACT_TIMEOUT_MS = 8_000;
+
+const SYSTEM_PROMPT = `You extract structured home-repair/construction agreement fields from messy, code-mixed Indian speech (Telugu, Tenglish, Hindi, Hinglish, Tamil, Kannada, Marathi, English).
+
+Rules:
+1. Handle mid-sentence self-corrections and repeated mentions using LATEST-WINS semantics:
+   - If the speaker says ₹25,000 then corrects to ₹22,000, total is 22000.
+   - If the speaker repeats ₹1,000 advance three times, advance is 1000, NOT 3000.
+2. Handle negated and first-person materials ownership accurately:
+   - "owner नहीं लेगा, मैं ले लूँगा मेरे तरफ से" / "owner kaadu, paint nene thestha" -> "contractor".
+   - "owner buys" / "labour only" / "sirf mazdoori" / "coolie matrame" / "saman maalik layega" -> "homeowner".
+3. CRITICAL GUARDRAIL: If materials/paint/wiring/parts ownership is NOT explicitly mentioned anywhere in the transcript, return "materialsOwnership": null. NEVER guess or default it.
+4. CRITICAL GUARDRAIL: Do NOT invent or fix bad arithmetic. Extract the exact spoken numbers for total, advance, midWork, and completion so the deterministic auditor can catch mismatches (e.g., 5000 + 10000 != 20000).
+5. If a previous deal JSON is provided for a follow-up correction, preserve all unchanged fields from the previous deal and update ONLY fields explicitly modified or added in the new utterance.
+6. Return ONLY valid JSON with these exact keys:
+{
+  "detectedLanguage": "te-IN" | "hi-IN" | "en-IN",
+  "trade": "painting" | "plumbing" | "electrical" | "civil" | "other",
+  "workScope": "concise 2-6 word scope, strip greetings, prices, and fillers, e.g. '2BHK Painting' or 'Fan repair & wiring'",
+  "contractorName": string | null,
+  "ownerPhone": "10 digits only if spoken, else null",
+  "total": number | null,
+  "advance": number | null,
+  "midWork": number | null,
+  "completion": number | null,
+  "materialsOwnership": "homeowner" | "contractor" | null,
+  "deadline": string | null
+}`;
+
+function sanitizePositiveNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  let num: number;
+  if (typeof value === "number") {
+    num = value;
+  } else if (typeof value === "string") {
+    const cleaned = value.replace(/[₹,\s]/g, "");
+    if (!cleaned || !/^\d+(?:\.\d+)?$/.test(cleaned)) return null;
+    num = Number(cleaned);
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(num) || num <= 0 || num > 999_999_999) return null;
+  return Math.round(num * 100) / 100;
+}
+
+function sanitizeString(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().replace(/\s+/g, " ");
+  if (!trimmed) return null;
+  return trimmed.slice(0, maxLength);
+}
+
+function sanitizePhone(value: unknown): string | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  let digits = String(value).replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) {
+    digits = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
+  return digits.length === 10 ? digits : null;
+}
+
+function sanitizeLanguage(value: unknown, fallbackHint?: string): ExtractedLanguageCode {
+  if (value === "te-IN" || value === "hi-IN" || value === "en-IN") return value;
+  if (fallbackHint === "te-IN" || fallbackHint === "hi-IN" || fallbackHint === "en-IN") {
+    return fallbackHint;
+  }
+  return "en-IN";
+}
+
+function sanitizeTrade(value: unknown): ExtractedTrade {
+  if (typeof value !== "string") return "other";
+  const normalized = value.trim().toLowerCase();
+  if (
+    normalized === "painting" ||
+    normalized === "plumbing" ||
+    normalized === "electrical" ||
+    normalized === "civil" ||
+    normalized === "other"
+  ) {
+    return normalized;
+  }
+  if (normalized === "civil work") return "civil";
+  return "other";
+}
+
+function sanitizeMaterialsOwnership(value: unknown): ExtractedMaterialsOwnership {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "homeowner" || normalized === "owner") return "homeowner";
+  if (normalized === "contractor") return "contractor";
+  return null;
+}
+
+export function stripJsonCodeFences(rawText: string): string {
+  const trimmed = rawText.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1]!.trim() : trimmed;
+}
+
+export function sanitizeExtractedDeal(
+  raw: unknown,
+  languageHint?: string,
+): ExtractedDeal | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  const workScope = sanitizeString(obj.workScope, 120) ?? "";
+
+  return {
+    detectedLanguage: sanitizeLanguage(obj.detectedLanguage, languageHint),
+    trade: sanitizeTrade(obj.trade),
+    workScope,
+    contractorName: sanitizeString(obj.contractorName, 80),
+    ownerPhone: sanitizePhone(obj.ownerPhone),
+    total: sanitizePositiveNumber(obj.total),
+    advance: sanitizePositiveNumber(obj.advance),
+    midWork: sanitizePositiveNumber(obj.midWork),
+    completion: sanitizePositiveNumber(obj.completion),
+    materialsOwnership: sanitizeMaterialsOwnership(obj.materialsOwnership),
+    deadline: sanitizeString(obj.deadline, 80),
+  };
+}
+
+export function parseAndSanitizeModelContent(
+  content: unknown,
+  languageHint?: string,
+): ExtractedDeal | null {
+  if (typeof content !== "string" || !content.trim()) return null;
+  try {
+    const parsed: unknown = JSON.parse(stripJsonCodeFences(content));
+    return sanitizeExtractedDeal(parsed, languageHint);
+  } catch {
+    return null;
+  }
+}
+
+export interface ExtractDealInput {
+  transcript: string;
+  language_code?: string;
+  previousDeal?: unknown;
+}
+
+export async function extractDealFromTranscript(
+  input: ExtractDealInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ExtractDealResult> {
+  const apiKey = process.env.SARVAM_API_KEY?.trim() ?? "";
+  const voiceProvider = process.env.VOICE_PROVIDER?.trim().toLowerCase();
+  if (!apiKey || voiceProvider === "webspeech") {
+    return { fallback: true };
+  }
+
+  const transcript = typeof input.transcript === "string" ? input.transcript.trim() : "";
+  if (!transcript) {
+    return { fallback: true };
+  }
+
+  const languageHint = typeof input.language_code === "string" ? input.language_code.trim() : undefined;
+  const previousDealBlock =
+    input.previousDeal && typeof input.previousDeal === "object"
+      ? `\nPrevious agreed deal JSON (preserve unchanged fields, update only changed fields):\n${JSON.stringify(input.previousDeal)}\n`
+      : "";
+
+  const userContent = [
+    languageHint ? `STT language hint: ${languageHint}` : "",
+    previousDealBlock,
+    `Transcript:\n${transcript.slice(0, 4000)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), EXTRACT_TIMEOUT_MS);
+
+  try {
+    const response = await fetchImpl(SARVAM_CHAT_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": apiKey,
+      },
+      body: JSON.stringify({
+        model: SARVAM_EXTRACTOR_MODEL,
+        temperature: 0.1,
+        max_tokens: 400,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: userContent },
+        ],
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      return { fallback: true };
+    }
+
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: unknown } }>;
+    };
+    const content = data?.choices?.[0]?.message?.content;
+    const sanitized = parseAndSanitizeModelContent(content, languageHint);
+    if (!sanitized) {
+      return { fallback: true };
+    }
+
+    return { fallback: false, deal: sanitized };
+  } catch {
+    return { fallback: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}

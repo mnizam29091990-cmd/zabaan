@@ -1,4 +1,10 @@
+import type { ExtractedDeal, PreviousDealPayload } from '@/lib/neuroSymbolic';
+
 export type VoiceProviderName = 'sarvam' | 'wispr' | 'webspeech';
+
+export type ExtractDealResponse =
+  | { fallback: true }
+  | { fallback: false; deal: ExtractedDeal };
 
 export interface VoiceConfig {
   cloudSttAvailable: boolean;
@@ -161,5 +167,38 @@ export async function requestCloudTts(
     };
   } catch {
     return null;
+  }
+}
+
+export async function extractDealWithCloud(
+  params: {
+    transcript: string;
+    language_code?: string;
+    previousDeal?: PreviousDealPayload;
+  },
+  signal?: AbortSignal,
+): Promise<ExtractDealResponse> {
+  if (typeof fetch !== 'function' || !params.transcript.trim()) {
+    return { fallback: true };
+  }
+  try {
+    const response = await fetch(apiUrl('api/extract-deal'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        transcript: params.transcript,
+        language_code: params.language_code,
+        previousDeal: params.previousDeal,
+      }),
+      signal,
+    });
+    if (!response.ok) return { fallback: true };
+    const data = (await response.json()) as { fallback?: unknown; deal?: unknown };
+    if (data.fallback !== false || !data.deal || typeof data.deal !== 'object') {
+      return { fallback: true };
+    }
+    return { fallback: false, deal: data.deal as ExtractedDeal };
+  } catch {
+    return { fallback: true };
   }
 }

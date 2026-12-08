@@ -15,6 +15,7 @@ import {
 } from '@/lib/audioEngine';
 import { microphoneMessage, type Recognition, type SpeechWindow } from '@/lib/microphone';
 import {
+  extractDealWithCloud,
   fetchVoiceConfig,
   MAX_RECORDING_MS,
   MIN_AUDIO_BYTES,
@@ -23,6 +24,11 @@ import {
   transcribeRecording,
   type VoiceProviderName,
 } from '@/lib/voiceClient';
+import {
+  applyExtractedDeal,
+  dealTermsToPreviousPayload,
+  languageFromDetectedCode,
+} from '@/lib/neuroSymbolic';
 import { nativeAuditPrompt, englishAuditPrompt } from '@/lib/bilingual';
 import { toast } from 'sonner';
 import type { DealTerms, DemoScenario, Language, PaymentStatus, SavedDeal, Trade } from '@/types/deal';
@@ -277,7 +283,23 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  function processText(text: string, overrideLanguage?: Language) {
+  function applyParsedTerms(
+    text: string,
+    next: DealTerms,
+    previous: DealTerms | undefined,
+    detectedLanguage?: Language,
+  ) {
+    if (detectedLanguage) setLanguage(detectedLanguage);
+    setDraft(next);
+    setTranscript(current => (previous ? `${current}\n${text}` : text));
+    setEnglish(englishSummary(next));
+    setFallback(false);
+    setError('');
+    setDemo(null);
+    auditPrompt(next, undefined, detectedLanguage);
+  }
+
+  function processTextStage0(text: string, overrideLanguage?: Language) {
     if (!text.trim()) return;
     cancelDemoPreview();
     const detectedLanguage =
@@ -287,17 +309,70 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
         : /\p{Script=Telugu}/u.test(text)
           ? 'tenglish'
           : undefined);
-    if (detectedLanguage) setLanguage(detectedLanguage);
     const draft = draftRef.current;
     const previous = draft && !isMicCheck(draft) ? draft : undefined;
     const next = parseTranscript(text, trade, previous);
-    setDraft(next);
-    setTranscript(current => (previous ? `${current}\n${text}` : text));
-    setEnglish(englishSummary(next));
-    setFallback(false);
-    setError('');
-    setDemo(null);
-    auditPrompt(next, undefined, detectedLanguage);
+    applyParsedTerms(text, next, previous, detectedLanguage);
+  }
+
+  async function processWithNeuroSymbolic(
+    text: string,
+    languageCodeHint?: string,
+    overrideLanguage?: Language,
+    signal?: AbortSignal,
+  ) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    cancelDemoPreview();
+    const draft = draftRef.current;
+    const previous = draft && !isMicCheck(draft) ? draft : undefined;
+    const previousDeal = previous ? dealTermsToPreviousPayload(previous, language) : undefined;
+
+    const extraction = await extractDealWithCloud(
+      {
+        transcript: trimmed,
+        language_code: languageCodeHint,
+        previousDeal,
+      },
+      signal,
+    );
+
+    if (signal?.aborted) return;
+
+    if (!extraction.fallback) {
+      const detectedLanguage =
+        languageFromDetectedCode(extraction.deal.detectedLanguage) ??
+        overrideLanguage ??
+        (/\p{Script=Devanagari}/u.test(trimmed)
+          ? 'hinglish'
+          : /\p{Script=Telugu}/u.test(trimmed)
+            ? 'tenglish'
+            : undefined);
+      const next = applyExtractedDeal(extraction.deal, trade, previous);
+      applyParsedTerms(trimmed, next, previous, detectedLanguage);
+      return;
+    }
+
+    processTextStage0(trimmed, overrideLanguage);
+  }
+
+  function processText(text: string, overrideLanguage?: Language) {
+    if (!text.trim()) return;
+    if (cloudSttRef.current) {
+      setFallback(false);
+      setVoiceStatus('auditing');
+      const hint =
+        overrideLanguage === 'hinglish' || /\p{Script=Devanagari}/u.test(text)
+          ? 'hi-IN'
+          : overrideLanguage === 'tenglish' || /\p{Script=Telugu}/u.test(text)
+            ? 'te-IN'
+            : undefined;
+      void processWithNeuroSymbolic(text, hint, overrideLanguage).finally(() => {
+        setVoiceStatus('idle');
+      });
+      return;
+    }
+    processTextStage0(text, overrideLanguage);
   }
 
   function updateDraft(patch: DraftPatch) {
@@ -496,10 +571,10 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
       uploadAbortRef.current = controller;
 
       void transcribeRecording(finalBlob, controller.signal)
-        .then(result => {
+        .then(async result => {
           if (sessionId !== cloudSessionIdRef.current) return;
-          uploadAbortRef.current = null;
           if (!result.transcript.trim()) {
+            uploadAbortRef.current = null;
             setVoiceStatus('idle');
             setError(NO_SPEECH_MESSAGE);
             toast.error(NO_SPEECH_MESSAGE);
@@ -512,8 +587,14 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
               : result.language_code === 'te-IN'
                 ? 'tenglish'
                 : undefined;
-          if (detectedLanguage) setLanguage(detectedLanguage);
-          commitText.current(result.transcript, detectedLanguage);
+          await processWithNeuroSymbolic(
+            result.transcript,
+            result.language_code,
+            detectedLanguage,
+            controller.signal,
+          );
+          if (sessionId !== cloudSessionIdRef.current) return;
+          uploadAbortRef.current = null;
           setVoiceStatus('idle');
         })
         .catch(err => {

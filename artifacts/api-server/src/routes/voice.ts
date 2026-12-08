@@ -6,6 +6,7 @@ import {
   transcribeAudio,
   VoiceProviderError,
 } from "../lib/voice-provider";
+import { extractDealFromTranscript } from "../lib/deal-extractor";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -87,6 +88,29 @@ router.post("/tts", async (req: Request, res: Response) => {
     }
     logger.error({ message: error instanceof Error ? error.message : "Unknown error" }, "Unexpected TTS error");
     res.status(502).json({ error: "Voice synthesis service is temporarily unavailable." });
+  }
+});
+
+router.post("/extract-deal", async (req: Request, res: Response) => {
+  const body = req.body as
+    | { transcript?: unknown; language_code?: unknown; previousDeal?: unknown }
+    | undefined;
+  const transcript = typeof body?.transcript === "string" ? body.transcript.trim() : "";
+  if (!transcript) {
+    res.json({ fallback: true });
+    return;
+  }
+
+  try {
+    const result = await extractDealFromTranscript({
+      transcript,
+      language_code: typeof body?.language_code === "string" ? body.language_code : undefined,
+      previousDeal: body?.previousDeal,
+    });
+    res.json(result);
+  } catch {
+    logger.warn("Semantic deal extraction failed; falling back to Stage 0 parser");
+    res.json({ fallback: true });
   }
 });
 
