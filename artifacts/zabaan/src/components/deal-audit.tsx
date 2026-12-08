@@ -12,15 +12,17 @@ import { rupees } from '@/types/deal';
 import { VoiceWaveform } from '@/components/voice-waveform';
 import { AuditQuickEdits, ContractorEdit } from '@/components/audit-quick-edits';
 export function DealAudit() {
- const { terms, transcript, liveTranscript, english, demo, language, applyFix, startRecording, stopRecording, recording, lockDeal, busy, newDeal, setFallback, playDemo, updateDraft } = useZabaan();
+ const { terms, transcript, liveTranscript, english, demo, language, applyFix, startRecording, stopRecording, recording, voiceStatus, lockDeal, busy, newDeal, setFallback, playDemo, updateDraft } = useZabaan();
+ const processingVoice = voiceStatus === 'transcribing' || voiceStatus === 'auditing';
+ const voiceStatusLabel = voiceStatus === 'transcribing' ? 'Transcribing...' : voiceStatus === 'auditing' ? 'Auditing...' : 'Listening...';
  if (!terms) return null;
  if (isMicCheck(terms)) return <main className="px-6 pb-4 pt-5">
   <Button variant="ghost" size="sm" className="-ml-3 mb-5 text-muted-foreground" onClick={newDeal}><ArrowLeft />Back to recording</Button>
   <section role="status" className="rounded-lg border border-primary/20 bg-accent p-4">
    <h1 className="flex items-center gap-2 text-base font-bold text-primary"><Mic className="size-5" />Mic is working!</h1>
    <p className="mt-3 break-words text-sm leading-6">Heard: ‘{transcript}’. Now speak a full deal (work, total ₹, advance, balance, materials, deadline) or pick a 1-Tap Demo.</p>
-   <Button className="mt-4 w-full text-xs" onClick={recording ? stopRecording : startRecording}><Mic />{recording ? 'Stop & Check Deal' : 'Record Full Deal'}</Button>
-   {recording && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">Listening… {liveTranscript}</p></div>}
+   <Button className="mt-4 w-full text-xs" disabled={processingVoice} onClick={recording ? stopRecording : startRecording}><Mic />{processingVoice ? voiceStatusLabel : recording ? 'Stop & Check Deal' : 'Record Full Deal'}</Button>
+   {(recording || processingVoice) && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording || processingVoice} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">{voiceStatusLabel} {liveTranscript}</p></div>}
   </section>
   <div className="mt-5 space-y-2">{demoScenarios.map(scenario => <Button key={scenario.id} variant="outline" className="w-full text-xs" onClick={() => playDemo(scenario)}><Play />{scenario.location} · {scenario.title}</Button>)}</div>
   <Button variant="link" className="mt-3 h-auto w-full whitespace-normal text-[10px]" onClick={() => setFallback(true)}>Test Live Parser with Custom Text</Button>
@@ -34,8 +36,8 @@ export function DealAudit() {
   <div className="mt-6 flex items-end justify-between border-b pb-4"><div className="min-w-0 break-words"><span className="text-[10px] uppercase tracking-[1px] text-muted-foreground">{terms.trade} · {terms.contractorName}</span><p className="mt-1 text-sm font-medium">{terms.scope}</p></div>{terms.totalAmount > 0 && <span className="ml-3 shrink-0 font-display text-xl font-extrabold">{rupees(terms.totalAmount)}</span>}</div>
   <ContractorEdit />
   <details className="mt-4 rounded-lg border bg-card px-3 py-3 text-xs"><summary className="cursor-pointer font-semibold">Your words · మీ మాటలు</summary><p className="mt-3 leading-5">{transcript}</p><p className="mt-3 border-t pt-3 leading-5 text-muted-foreground">{english}</p></details>
-  <Button variant="outline" className="mt-4 h-10 w-full bg-card text-xs" onClick={recording ? stopRecording : startRecording}><Mic />{recording ? 'Stop & Check Detail' : ready ? 'Speak a Correction' : 'Speak Missing Detail'}</Button>
-  {recording && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">Listening… {liveTranscript}</p></div>}
+  <Button variant="outline" className="mt-4 h-10 w-full bg-card text-xs" disabled={processingVoice} onClick={recording ? stopRecording : startRecording}><Mic />{processingVoice ? voiceStatusLabel : recording ? 'Stop & Check Detail' : ready ? 'Speak a Correction' : 'Speak Missing Detail'}</Button>
+  {(recording || processingVoice) && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording || processingVoice} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">{voiceStatusLabel} {liveTranscript}</p></div>}
   <section className="mt-6"><div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-bold">Deterministic Audit Checks</h2><span className={`text-[10px] font-semibold ${ready ? 'text-primary' : 'text-warning'}`}>{checks.filter(c => c.passed).length}/3 passed</span></div>
    <div className="divide-y border-y">{checks.map(check => <div key={check.id} className="flex items-start gap-3 py-4">{check.passed ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-primary" /> : <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warning" />}<div className="min-w-0 flex-1"><h3 className="text-xs font-bold">{check.title}</h3><p className={`mt-1 text-[11px] leading-5 ${check.passed ? 'text-muted-foreground' : 'text-warning'} ${check.id === 'math' ? 'font-mono' : ''}`}>{check.detail}{check.passed && check.id === 'math' ? ' ✓' : ''}</p><AuditQuickEdits row={check.id} /></div></div>)}</div>
   </section>

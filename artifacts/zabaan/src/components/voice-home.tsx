@@ -9,10 +9,20 @@ import { auditTerms } from '@/lib/rulesEngine';
 import { VoiceWaveform } from '@/components/voice-waveform';
 const trades = [{ name: 'Painting', icon: Paintbrush }, { name: 'Plumbing', icon: Wrench }, { name: 'Electrical', icon: Zap }, { name: 'Civil Work', icon: HardHat }] as const;
 export function VoiceHome() {
- const { trade, setTrade, recording, startRecording, stopRecording, transcript, liveTranscript, english, playDemo, demoPlaying, demo, setFallback, language } = useZabaan();
+ const { trade, setTrade, recording, voiceStatus, startRecording, stopRecording, transcript, liveTranscript, english, playDemo, demoPlaying, demo, setFallback, language } = useZabaan();
  const [pairIndex, setPairIndex] = useState(0);
  const transcriptPreview = useRef<HTMLDivElement>(null);
  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const held = useRef(false);
+ const processingVoice = voiceStatus === 'transcribing' || voiceStatus === 'auditing';
+ const micHeadline = demoPlaying
+  ? 'Playing your demo deal…'
+  : voiceStatus === 'transcribing'
+   ? 'Transcribing...'
+   : voiceStatus === 'auditing'
+    ? 'Auditing...'
+    : recording
+     ? 'Listening...'
+     : 'Tap or hold to record your deal';
  return <>
   <section className="px-6 pt-7">
    <div className="mb-4 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[1.5px] text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> A handshake. Now, on record.</div>
@@ -23,18 +33,18 @@ export function VoiceHome() {
     {trades.map(({ name, icon: Icon }) => <Button key={name} variant={trade === name ? 'default' : 'outline'} size="sm" className="h-9 min-w-0 gap-1 rounded-full px-1.5 text-[9px] min-[400px]:text-[10px]" onClick={() => setTrade(name as Trade)} aria-pressed={trade === name}><Icon className="size-3 shrink-0" />{name}</Button>)}
    </div>
   </section>
-  <section className={`px-6 text-center ${recording || demoPlaying ? 'recording' : ''}`}>
+  <section className={`px-6 text-center ${recording || demoPlaying || processingVoice ? 'recording' : ''}`}>
    <div className="mic-area mt-3">
     <div className="mic-orbit" aria-hidden="true" />
-    <Button className="mic-button" aria-label={recording ? 'Stop recording' : 'Record deal'} onPointerDown={() => { held.current = false; holdTimer.current = setTimeout(() => { held.current = true; startRecording(); }, 250); }} onPointerUp={() => { if (holdTimer.current) clearTimeout(holdTimer.current); if (held.current) stopRecording(); }} onPointerCancel={() => { if (holdTimer.current) clearTimeout(holdTimer.current); stopRecording(); }} onClick={() => { if (!held.current) startRecording(); }}>
+    <Button className="mic-button" disabled={processingVoice} aria-label={recording ? 'Stop recording' : processingVoice ? micHeadline : 'Record deal'} onPointerDown={() => { if (processingVoice) return; held.current = false; holdTimer.current = setTimeout(() => { held.current = true; startRecording(); }, 250); }} onPointerUp={() => { if (holdTimer.current) clearTimeout(holdTimer.current); if (held.current) stopRecording(); }} onPointerCancel={() => { if (holdTimer.current) clearTimeout(holdTimer.current); if (held.current) stopRecording(); }} onClick={() => { if (!held.current && !processingVoice) startRecording(); }}>
      {recording ? <Square /> : <Mic />}
     </Button>
    </div>
-   <h2 className="text-base font-bold">{demoPlaying ? 'Playing your demo deal…' : recording ? 'Listening to your deal…' : 'Tap or hold to record your deal'}</h2>
+   <h2 className="text-base font-bold" aria-live="polite">{micHeadline}</h2>
    <p className="mt-1.5 text-xs text-muted-foreground">{language === 'tenglish' ? 'తెలుగులో చెప్పండి · Speak in Tenglish' : 'हिंदी में बोलिए · Speak in Hinglish'}</p>
    <div ref={transcriptPreview} className="mt-5 flex min-h-12 min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-3 text-left" aria-live="polite">
-    <VoiceWaveform active={recording} />
-    <div className="min-w-0 break-words">{liveTranscript || transcript ? <><p className="text-xs leading-5">{liveTranscript || transcript}</p><p className="mt-1 border-t pt-1 text-xs text-muted-foreground">{recording ? 'Listening…' : english || 'English terms appear after recording.'}</p></> : <p className="text-[11px] text-muted-foreground">Your words will appear here, in both languages.</p>}</div>
+    <VoiceWaveform active={recording || processingVoice} />
+    <div className="min-w-0 break-words">{liveTranscript || transcript ? <><p className="text-xs leading-5">{liveTranscript || transcript}</p><p className="mt-1 border-t pt-1 text-xs text-muted-foreground">{voiceStatus === 'transcribing' ? 'Transcribing...' : voiceStatus === 'auditing' ? 'Auditing...' : recording ? 'Listening...' : english || 'English terms appear after recording.'}</p></> : <p className="text-[11px] text-muted-foreground">{voiceStatus === 'transcribing' ? 'Transcribing...' : voiceStatus === 'auditing' ? 'Auditing...' : recording ? 'Listening...' : 'Your words will appear here, in both languages.'}</p>}</div>
    </div>
    <Button variant="link" size="sm" className="mt-1 h-7 text-[10px]" onClick={() => setFallback(true)}>Test Live Parser with Custom Text <ArrowUpRight className="size-3" /></Button>
   </section>

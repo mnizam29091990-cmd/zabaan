@@ -33,6 +33,7 @@ const server = createServer(async (req, res) => {
   catch { res.writeHead(400).end('Bad request'); return; }
   if (pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok'); return; }
   if (pathname === '/api/health') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ status: 'ok' })); return; }
+  if (pathname === '/api/voice-config') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ cloudSttAvailable: false, cloudTtsAvailable: false, provider: 'webspeech' })); return; }
 
   let target = normalize(join(root, pathname));
   if (target !== root && !target.startsWith(root + sep)) { res.writeHead(403).end('Forbidden'); return; }

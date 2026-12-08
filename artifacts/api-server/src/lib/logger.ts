@@ -11,6 +11,7 @@ export const logger = pino({
     "req.headers['x-api-key']",
     "res.headers['set-cookie']",
     "*.SARVAM_API_KEY",
+    "*.WISPR_API_KEY",
     "*.SESSION_SECRET",
   ],
   ...(isProduction
