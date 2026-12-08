@@ -7,7 +7,7 @@ export function auditTerms(terms: DealTerms): AuditCheck[] {
   const mathDetail = !validMoney ? 'Please state valid positive payment amounts.' : terms.totalAmount <= 0 ? (terms.milestones.length ? 'Payment amounts noted. Please state the total deal price.' : 'No deal price detected yet. State total price and payment milestones.') : terms.milestones.length === 0 ? `Total ${rupees(terms.totalAmount)} noted, but advance and balance milestones were not stated.` : `${terms.milestones.map(m => rupees(m.amount)).join(' + ')} = ${rupees(sum)}${mathPassed ? '' : ` ≠ ${rupees(terms.totalAmount)}`}`;
   return [
     { id: 'math', title: 'Milestone math', passed: mathPassed, detail: mathDetail },
-    { id: 'materials', title: 'Materials ownership', passed: terms.materialOwner !== null, detail: terms.materialOwner === 'Homeowner' ? 'Homeowner provides materials (Labor only)' : terms.materialOwner === 'Contractor' ? 'Contractor includes materials' : terms.materialOwner === 'Split' ? 'Both parties share materials' : 'Who pays for materials? Not stated.' },
+    { id: 'materials', title: 'Materials ownership', passed: terms.materialOwner !== null, detail: terms.materialOwner === 'Homeowner' ? 'Homeowner provides materials (Labour only)' : terms.materialOwner === 'Contractor' ? 'Contractor includes materials' : terms.materialOwner === 'Split' ? 'Both parties share materials' : 'Who pays for materials? Not stated.' },
     { id: 'deadline', title: 'Completion deadline', passed: Boolean(terms.deadline.trim()), detail: terms.deadline || 'Completion date not stated.' },
   ];
 }

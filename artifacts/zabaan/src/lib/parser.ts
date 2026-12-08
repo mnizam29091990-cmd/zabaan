@@ -21,15 +21,49 @@ function contractorName(transcript: string): string | undefined {
 }
 function owner(text: string): MaterialOwner | null {
  const item = '(?:सामान|मटेरियल|पेंट|material|materials|paint)';
- const ownerActor = '(?:मकान\\s*मालिक|घर\\s*का\\s*मालिक|घर\\s*के\\s*मालिक|\\bmaalik\\b|\\bmalik\\b|\\bowner\\b)';
+ const ownerActor = '(?:मकान\\s*मालिक|घर\\s*का\\s*मालिक|घर\\s*के\\s*मालिक|\\bmaalik\\b|\\bmalik\\b|\\bhomeowner\\b|\\bhome\\s+owner\\b|\\bowner\\b)';
  const contractorActor = '(?:ठेकेदार|कारीगर|\\bthekedar\\b|\\bkarigar\\b|\\bcontractor\\b|\\bpainter\\b)';
  const rules: [MaterialOwner, RegExp][] = [
-  ['Homeowner', new RegExp(`maadhi|maade|\\bmemu\\b|nenu isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే తెచ్చుకోండి|మీరు తెచ్చుకోండి|నేను ఓన్లీ లేబర్|ఓన్లీ లేబర్|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|సిర్ఫ్|సామగ్రి మాది|\\bhomeowner\\b|\\bowner\\b|\\bclient\\b|\\bmera\\b|\\bhamara\\b|without materials?|we (?:provide|supply) materials|hum denge|हम देंगे|हमारा|मेरा|सिर्फ लेबर|मटेरियल आपका|${ownerActor}[^.!।]{0,25}${item}|${item}[^.!।]{0,25}${ownerActor}`, 'gu')],
-  ['Contractor', new RegExp(`needhe|meedhe|నీదే|నేనే భరిస్తాను|గారు భరిస్తారు|నేనే తెస్తాను|మెటీరియల్ నాదే|విత్ మెటీరియల్|మెటీరియల్ తో|with materials?|including materials?|included|\\bcontractor\\b|aapka|tumhara|आपका|तुम्हारा|मटेरियल के साथ|material ke saath|material[^.!।]{0,25}(?:contractor|you provide)|${contractorActor}[^.!।]{0,25}${item}|${item}[^.!।]{0,25}${contractorActor}`, 'gu')],
+  ['Homeowner', new RegExp(`maadhi|maade|\\bmemu\\b|nenu isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే తెచ్చుకోండి|మీరు తెచ్చుకోండి|నేను ఓన్లీ లేబర్|ఓన్లీ లేబర్|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|सिर्फ मजदूरी|सिर्फ मज़दूरी|सिर्फ लेबर|without materials?|we (?:provide|supply) materials|मटेरियल आपका|${ownerActor}[^.!।]{0,25}${item}|${ownerActor}[^.!।]{0,25}(?:buys?|provides?|brings?|supplies?)\\s*${item}|${item}[^.!।]{0,25}${ownerActor}|(?:मेरा|मेरी|मेरे|हमारा|हमारी|हमारे|mera|meri|hamara|hamari)\\s+${item}|${item}\\s+(?:मेरा|मेरी|मेरे|हमारा|हमारी|हमारे|mera|meri|hamara|hamari)|(?:हम|मैं)\\s+(?:सामान|मटेरियल|पेंट)\\s+(?:देंगे|दूंगा|दूँगा|लाऊंगा|लाऊँगा|देगा)|सामग्री\\s+हम\\s+देंगे`, 'gu')],
+  ['Contractor', new RegExp(`needhe|meedhe|నీదే|నేనే భరిస్తాను|గారు భరిస్తారు|నేనే తెస్తాను|మెటీరియల్ నాదే|విత్ మెటీరియల్|మెటీరియల్ తో|with materials?|including materials?|material included|materials included|included materials?|मटेरियल के साथ|सामान सहित|मटेरियल सहित|सामग्री सहित|material ke saath|material[^.!।]{0,25}(?:contractor|you provide)|${contractorActor}[^.!।]{0,25}${item}|${item}[^.!।]{0,25}${contractorActor}|${item}\\s+(?:aapka|tumhara|आपका|तुम्हारा)|(?:aapka|tumhara|आपका|तुम्हारा)\\s+${item}`, 'gu')],
   ['Split', /material[^.!।]{0,25}(?:split|share|both)|(?:सामान|मटेरियल|पेंट)[^.!।]{0,25}दोनों|ఇద్దరం|दोनों/gu],
  ];
  const matches = rules.flatMap(([value, pattern]) => Array.from(text.matchAll(pattern), match => ({ value, end: match.index! + match[0].length, length: match[0].length })));
  return matches.sort((a,b) => a.end - b.end || a.length - b.length).at(-1)?.value ?? null;
+}
+function cleanWorkScope(raw: string, extractedName: string | undefined, trade: Trade): string {
+ let scope = raw;
+ const boundary = /(?:₹\s*\d[\d,]*(?:\.\d+)?|(?<![\p{L}\p{M}])(?:rs\.?|inr)\s*\d[\d,]*(?:\.\d+)?|(?<![\p{L}\p{M}])(?:total|final|advance|balance|remaining|कुल|फाइनल|टोटल|एडवांस|अभी|बाकी|पहले)(?![\p{L}\p{M}]))/iu;
+ const end = scope.search(boundary);
+ if (end >= 0) scope = scope.slice(0, end);
+
+ scope = scope
+  .replace(/(?:एक\s+minute\s+हिंदी\s+में\s+बोलूंगा|एक\s+मिनट\s+हिंदी\s+में\s+बोलूंगा|no\s+wait|नहीं\s+नहीं|नही\s+नही)/giu, ' ')
+  .replace(/^\s*(?:(?:भैया|भाई|भाईसाहब|अन्ना|सर|जी|hello|hi|hey|sir|bhaiya|bhai|anna)\s*[,،.!।:;-]?\s*)+/iu, '')
+  .replace(/^\s*(?:मुझे|अच्छा|तो|और|एक मिनट)\s+/u, '')
+  .replace(/^\s*[\p{L}\p{M}]+\s+(?:गरु|गారు|ji|जी|garu|sir)\s*[,،.!।:;-]\s*/iu, '');
+ if (extractedName) {
+  const escaped = extractedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  scope = scope.replace(new RegExp(`^\\s*${escaped}\\s*(?:garu|गారు|ji|जी|sir|भैया|भाई)?\\s*[,،.!।:;-]*\\s*`, 'iu'), '');
+ }
+ scope = scope.replace(/^\s*[\d०-९౦-౯]+\s*(?=BHK\b)/iu, match => match);
+ scope = scope.replace(/\s+/gu, ' ').replace(/^[\s,،.!।:;-]+|[\s,،.!।:;-]+$/gu, '').trim();
+
+ const cleanupWasNeeded = boundary.test(raw) || /(?:नहीं\s+नहीं|नही\s+नही|no\s+wait|एक\s+(?:minute|मिनट))/iu.test(raw);
+ const bhk = scope.match(/\b([1-9]\d?)\s*BHK\b/iu);
+ if (cleanupWasNeeded && bhk) {
+  const tradeName: Record<Trade, string> = {
+   Painting: 'Painting',
+   Plumbing: 'Plumbing',
+   Electrical: 'Electrical',
+   'Civil Work': 'Civil Work',
+  };
+  if (/painting|पेंटिंग|पुताई|putai/iu.test(scope)) return `${bhk[1]}BHK Painting`;
+  if (/plumbing|प्लंबिंग|नल/iu.test(scope)) return `${bhk[1]}BHK Plumbing`;
+  if (/wiring|electrical|वायरिंग|बिजली/iu.test(scope)) return `${bhk[1]}BHK Electrical`;
+  return `${bhk[1]}BHK ${tradeName[trade]}`;
+ }
+ return scope;
 }
 function deadline(text: string): string {
  if (/day after tomorrow/i.test(text)) return 'Day after tomorrow';
@@ -59,7 +93,7 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
  const canonicalForMoney = ownerPhoneMatch ? canonical.replace(ownerPhoneMatch.raw, ' ') : canonical;
  // Keep a currency context marker for ambiguous values that also look like years.
  const text = normalizeSpeech(canonicalForMoney.replace(/₹|\brs\.?(?=\s|\d)|\binr\b/gi, ' rupees '));
- const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: canonical.split(/[.!।]/)[0]?.trim() ?? canonical, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
+ const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: canonical.split(/[.!?।]/)[0]?.trim() ?? canonical, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
  if (ownerPhoneMatch) terms.ownerPhone = ownerPhoneMatch.digits;
  if (!previous) {
   if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग|(?<![\p{L}\p{M}])नल(?![\p{L}\p{M}])/u.test(text)) terms.trade = 'Plumbing';
@@ -71,9 +105,10 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
  if (!previous) {
   if (/3BHK.*(?:అపార్ట్మెంట్|apartment)/iu.test(canonical) && terms.trade === 'Painting') terms.scope = '3BHK Apartment Painting';
   else {
-   const work = canonical.split(/[.!।]/).find(part => /painting|putai|plumbing|wiring|electrical|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री/iu.test(part));
+   const work = canonical.split(/[.!?।]/).find(part => /painting|putai|plumbing|wiring|electrical|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री/iu.test(part));
    if (work) terms.scope = work.split(/(?<![\p{L}\p{M}])(?:total|cost|advance|మొత్తం|कुल|फाइनल|टोटल|एडवांस|पहले|अभी|बाकी)(?![\p{L}\p{M}])/iu)[0]!.trim() || `${terms.trade} Work`;
   }
+  terms.scope = cleanWorkScope(terms.scope, name, terms.trade) || `${terms.trade} Work`;
  }
  const scenario = demoScenarios.find(d => text.includes(normalizeSpeech(d.spoken).slice(0, 35)));
  if (scenario) {

@@ -3,6 +3,7 @@ import { normalizeSpeech, parseTranscript } from '@/lib/parser';
 import { auditTerms, canLock } from '@/lib/rulesEngine';
 import { canonicalPayload } from '@/lib/cryptoHash';
 import { upiUri } from '@/lib/display';
+import { nativeAuditPrompt } from '@/lib/bilingual';
 
 const amounts = (text: string) => parseTranscript(text, 'Painting').milestones.map(m => m.amount);
 describe('Currency normalization and exclusions', () => {
@@ -105,13 +106,36 @@ describe('Entities in live deals', () => {
  it.each(['Total', 'Advance', 'Balance', 'Material', 'Sorry', 'Hello', 'Hi', 'Please', 'Actually'])('excludes %s as a contractor', word => {
   expect(parseTranscript(`${word}, painting.`, 'Painting').contractorName).toBe('Local Contractor');
  });
- it.each(['material maadhi', 'nenu isthanu', 'homeowner', 'owner', 'client', 'mera', 'hamara', 'hum denge', 'without material', 'labour only'])('recognizes homeowner phrase %s', phrase => {
+  it.each(['material maadhi', 'homeowner buys paint', 'owner brings materials', 'paint mera', 'mera paint', 'without material', 'labour only', 'सिर्फ मजदूरी'])('recognizes homeowner phrase %s', phrase => {
   expect(parseTranscript(phrase, 'Painting').materialOwner).toBe('Homeowner');
  });
- it.each(['material needhe', 'contractor', 'with material', 'including material', 'tumhara', 'aapka', 'material ke saath'])('recognizes contractor phrase %s', phrase => {
+  it.each(['material needhe', 'contractor brings paint', 'with material', 'including material', 'material included', 'paint thekedar', 'material ke saath'])('recognizes contractor phrase %s', phrase => {
   expect(parseTranscript(phrase, 'Painting').materialOwner).toBe('Contractor');
  });
+  it.each(['homeowner', 'owner', 'client', 'मेरा', 'मेरा बात', 'हमारा', 'मैं', 'my', 'I', 'hum denge', 'contractor', 'aapka', 'tumhara'])('does not infer materials ownership from generic mention %s', phrase => {
+   expect(parseTranscript(phrase, 'Painting').materialOwner).toBeNull();
+  });
  it.each(['today', 'tomorrow', 'Sunday', 'Saturday', 'next week', 'this weekend', 'in 3 days', 'within 4 days', 'repu', 'ellundi', 'ee varam', 'kal', 'parso', 'agle hafte', 'by 15th'])('recognizes deadline %s', phrase => {
   expect(parseTranscript(phrase, 'Painting').deadline).not.toBe('');
+ });
+ it('does not infer materials from the exact Hindi self-correction mic-check transcript', () => {
+  const terms = parseTranscript(
+   'Hello, समझ में आ रहा है ना मेरा बात? एक minute हिंदी में बोलूंगा। भैया, 2BHK painting ₹25,000, नहीं नहीं, ₹22,000 final। अभी ₹5,000 advance, Sunday ₹17,000।',
+   'Painting',
+  );
+  expect(terms.totalAmount).toBe(22000);
+  expect(terms.milestones.find(m => m.id === 'advance')?.amount).toBe(5000);
+  expect(terms.milestones.find(m => m.id === 'on-completion')?.amount).toBe(17000);
+  expect(terms.materialOwner).toBeNull();
+  expect(terms.scope).toBe('2BHK Painting');
+  expect(terms.scope).not.toContain('25,000');
+  expect(terms.scope).not.toContain('नहीं नहीं');
+  expect(terms.scope).not.toContain('₹22,000');
+
+  const checks = auditTerms(terms);
+  expect(checks.filter(check => check.passed)).toHaveLength(2);
+  expect(checks.find(check => check.id === 'materials')?.passed).toBe(false);
+  expect(canLock(terms)).toBe(false);
+  expect(nativeAuditPrompt(terms, 'hinglish')).toContain('सामान कौन लाएगा');
  });
 });

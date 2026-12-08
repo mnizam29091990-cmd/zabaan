@@ -280,7 +280,14 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   function processText(text: string, overrideLanguage?: Language) {
     if (!text.trim()) return;
     cancelDemoPreview();
-    if (overrideLanguage) setLanguage(overrideLanguage);
+    const detectedLanguage =
+      overrideLanguage ??
+      (/\p{Script=Devanagari}/u.test(text)
+        ? 'hinglish'
+        : /\p{Script=Telugu}/u.test(text)
+          ? 'tenglish'
+          : undefined);
+    if (detectedLanguage) setLanguage(detectedLanguage);
     const draft = draftRef.current;
     const previous = draft && !isMicCheck(draft) ? draft : undefined;
     const next = parseTranscript(text, trade, previous);
@@ -290,7 +297,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     setFallback(false);
     setError('');
     setDemo(null);
-    auditPrompt(next, undefined, overrideLanguage);
+    auditPrompt(next, undefined, detectedLanguage);
   }
 
   function updateDraft(patch: DraftPatch) {
@@ -499,14 +506,14 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
             return;
           }
           setVoiceStatus('auditing');
-          const detectedLang: Language | undefined =
+          const detectedLanguage: Language | undefined =
             result.language_code === 'hi-IN'
               ? 'hinglish'
               : result.language_code === 'te-IN'
                 ? 'tenglish'
                 : undefined;
-          if (detectedLang) setLanguage(detectedLang);
-          commitText.current(result.transcript, detectedLang);
+          if (detectedLanguage) setLanguage(detectedLanguage);
+          commitText.current(result.transcript, detectedLanguage);
           setVoiceStatus('idle');
         })
         .catch(err => {
