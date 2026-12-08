@@ -13,7 +13,7 @@ import type { DealTerms, DemoScenario, Language, PaymentStatus, SavedDeal, Trade
 const savedSchema = z.array(z.object({
  id: z.string(), transcript: z.string(), timestamp: z.string(), hash: z.string(), payload: z.string(), language: z.enum(['tenglish', 'hinglish']),
  terms: z.object({
-  homeownerName: z.string(), contractorName: z.string(), trade: z.enum(['Painting', 'Plumbing', 'Electrical', 'Civil Work']),
+  homeownerName: z.string(), contractorName: z.string(), ownerPhone: z.string().optional(), trade: z.enum(['Painting', 'Plumbing', 'Electrical', 'Civil Work']),
   scope: z.string(), totalAmount: z.number().finite().positive(), materialOwner: z.enum(['Homeowner', 'Contractor', 'Split']).nullable(), deadline: z.string(),
   milestones: z.array(z.object({ id: z.string(), label: z.string(), amount: z.number().finite().positive(), status: z.enum(['Pending', 'Paid', 'Completed']) })).min(1),
  }),

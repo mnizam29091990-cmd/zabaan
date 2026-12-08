@@ -31,12 +31,14 @@
 }
 @layer base {
  * { border-color: var(--border); }
- body { margin: 0; background: var(--canvas); color: var(--foreground); font-family: var(--font-sans); }
+ html, body { margin: 0; max-width: 100%; overflow-x: clip; background: var(--canvas); color: var(--foreground); font-family: var(--font-sans); }
  button, a { -webkit-tap-highlight-color: transparent; }
  h1, h2, h3 { font-family: var(--font-display); }
  ::selection { background: var(--accent); }
 }
-.app-frame { max-width: 448px; min-height: 100dvh; margin-inline: auto; background: var(--background); box-shadow: var(--shadow-frame); }
+/* Prevent iOS Safari auto-zoom on form controls */
+input, textarea, select { font-size: max(16px, 1rem); }
+.app-frame { max-width: 448px; min-height: 100dvh; margin-inline: auto; background: var(--background); box-shadow: var(--shadow-frame); overflow-x: clip; padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
 .brand-symbol { width: 32px; height: 32px; display: grid; place-items: center; background: var(--primary); color: var(--primary-foreground); border-radius: 9px 9px 9px 2px; }
 .mic-area { display: grid; place-items: center; height: 196px; position: relative; }
 .mic-orbit { position: absolute; width: 184px; height: 184px; border-radius: 50%; border: 1px solid var(--border); background: radial-gradient(circle, var(--accent) 0%, var(--accent) 50%, transparent 51%); }

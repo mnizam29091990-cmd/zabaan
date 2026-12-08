@@ -24,3 +24,20 @@ export function upiUri(upiId: string, payee: string, amount: number, label: stri
   // The UPI ID is validated, so it is left unencoded: some UPI apps reject "%40" in pa.
   return `upi://pay?pa=${upiId.trim()}&pn=${encodeURIComponent(payee)}&am=${amount}&cu=INR&tn=${encodeURIComponent(`Zabaan-${label}`)}`;
 }
+
+/** Normalize an Indian mobile input to up to 10 local digits (stripping optional +91 or leading 0). */
+export function normalizeIndianPhone(raw: string): string {
+  let digits = raw.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return digits.slice(0, 10);
+}
+
+export const isValidIndianPhone = (value: string): boolean => /^\d{10}$/.test(normalizeIndianPhone(value));
+
+export function formatIndianPhone(value: string): string {
+  const digits = normalizeIndianPhone(value);
+  if (!digits) return '';
+  if (digits.length <= 5) return `+91 ${digits}`;
+  return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+}

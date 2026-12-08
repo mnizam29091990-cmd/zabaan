@@ -33,11 +33,29 @@ function deadline(text: string): string {
  const match = text.match(/(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:evening|morning|afternoon))?|today|tomorrow|next week|this weekend|(?:in\s+|within\s+)?\d+\s*(?:days|weeks)(?:\s*(?:lopala|tak))?|repu|ellundi|ee varam|kal\b|parso|agle hafte|(?:by|before|finish by|deadline)\s+\d{1,2}(?:[\/-]\d{1,2}(?:[\/-]\d{2,4})?|(?:st|nd|rd|th)|\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+\d{4})?)|(?:వచ్చే\s+)?(?:సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం|ఆదివారం)(?:\s*(?:సాయంత్రం|ఉదయం))?|ఎల్లుండి|రేపు|వచ్చే వారం|\d+\s*రోజుల్లో(?:\s*లోపల)?|(?:अगले\s+)?(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार)(?:\s*(?:शाम|सुबह))?|परसों|कल|अगले हफ्ते|\d+\s*दिन(?:ों)?(?:\s*तक)?/i);
  return match?.[0]?.replace(/^by |^before |^finish by |^deadline /, '').replace(/\b[a-z]/g, c => c.toUpperCase()) ?? '';
 }
+function extractOwnerPhoneMatch(transcript: string): { raw: string; digits: string } | undefined {
+ const cued = transcript.match(/(?:owner|customer|homeowner|client|whatsapp|phone|mobile|number|no\.?|contact|నెంబర్|నంబర్|ఫోన్|नंबर|मोबाइल|फोन)[\s:,-]*(?:\+?91[\s-]?)?0?(\d(?:[\s-]?\d){9})(?!\d)/iu);
+ if (cued?.[1]) {
+  const digits = cued[1].replace(/\D/g, '');
+  if (digits.length === 10) return { raw: cued[1], digits };
+ }
+ const prefixed = transcript.match(/(?<!\d)\+91[\s-]?([6-9]\d{4}[\s-]?\d{5})(?!\d)/u);
+ if (prefixed?.[1]) {
+  const digits = prefixed[1].replace(/\D/g, '');
+  if (digits.length === 10) return { raw: prefixed[0], digits };
+ }
+ const standalone = transcript.match(/(?<!\d)([6-9]\d{9})(?!\d)/u);
+ if (standalone?.[1]) return { raw: standalone[1], digits: standalone[1] };
+ return undefined;
+}
 export function parseTranscript(transcript: string, trade: Trade, previous?: DealTerms): DealTerms {
  const canonical = normalizeNativeScript(transcript);
+ const ownerPhoneMatch = extractOwnerPhoneMatch(canonical);
+ const canonicalForMoney = ownerPhoneMatch ? canonical.replace(ownerPhoneMatch.raw, ' ') : canonical;
  // Keep a currency context marker for ambiguous values that also look like years.
- const text = normalizeSpeech(canonical.replace(/₹|\brs\.?(?=\s|\d)|\binr\b/gi, ' rupees '));
+ const text = normalizeSpeech(canonicalForMoney.replace(/₹|\brs\.?(?=\s|\d)|\binr\b/gi, ' rupees '));
  const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: canonical.split(/[.!।]/)[0]?.trim() ?? canonical, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
+ if (ownerPhoneMatch) terms.ownerPhone = ownerPhoneMatch.digits;
  if (!previous) {
   if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग/.test(text)) terms.trade = 'Plumbing';
   else if (/wiring|electrical|వైరింగ్|वायरिंग/.test(text)) terms.trade = 'Electrical';
@@ -108,9 +126,10 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
  evidence.set(terms, source);
  return terms;
 }
-export type DraftPatch = Partial<Pick<DealTerms, 'contractorName' | 'totalAmount' | 'milestones' | 'materialOwner' | 'deadline'>>;
+export type DraftPatch = Partial<Pick<DealTerms, 'contractorName' | 'ownerPhone' | 'totalAmount' | 'milestones' | 'materialOwner' | 'deadline'>>;
 export function editDraft(previous: DealTerms, patch: DraftPatch): DealTerms {
  const next = { ...previous, ...patch, milestones: (patch.milestones ?? previous.milestones).map(m => ({ ...m })) };
+ if ('ownerPhone' in patch && !patch.ownerPhone) delete next.ownerPhone;
  const prior = evidence.get(previous);
  evidence.set(next, { inferredTotal: patch.totalAmount === undefined && (prior?.inferredTotal ?? false), inferred: patch.milestones ? new Set() : new Set(prior?.inferred), percent: patch.milestones ? undefined : prior?.percent });
  return next;

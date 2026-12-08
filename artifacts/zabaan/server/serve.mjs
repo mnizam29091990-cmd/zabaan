@@ -25,9 +25,14 @@ async function fileAt(path) {
 const server = createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
   let pathname;
-  try { pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname); }
+  try {
+    const rawUrl = req.url ?? '/';
+    const queryIndex = rawUrl.indexOf('?');
+    pathname = decodeURIComponent(queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl);
+  }
   catch { res.writeHead(400).end('Bad request'); return; }
   if (pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok'); return; }
+  if (pathname === '/api/health') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ status: 'ok' })); return; }
 
   let target = normalize(join(root, pathname));
   if (target !== root && !target.startsWith(root + sep)) { res.writeHead(403).end('Forbidden'); return; }
@@ -49,5 +54,5 @@ const server = createServer(async (req, res) => {
   createReadStream(target).on('error', () => res.destroy()).pipe(res);
 });
 
-server.listen(port, host, () => console.log(`Zabaan is running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`));
+server.listen(port, host, () => console.log(`Zabaan server listening on ${host}:${port}`));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close(() => process.exit(0)));

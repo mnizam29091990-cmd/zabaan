@@ -4,11 +4,21 @@ import { rupees, type SavedDeal } from '@/types/deal';
 
 const fonts = "'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif";
 export function receiptFilename(contractor: string) {
- return `zabaan-receipt-${contractor.trim().replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'contractor'}.png`;
+ return `zabaan-receipt-${contractor.trim().replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'deal'}.png`;
+}
+
+async function waitForFonts(timeoutMs = 1500): Promise<void> {
+ if (typeof document === 'undefined' || !document.fonts?.ready) return;
+ await Promise.race([
+  document.fonts.ready.then(() => undefined).catch(() => undefined),
+  new Promise<void>(resolve => {
+   window.setTimeout(resolve, timeoutMs);
+  }),
+ ]);
 }
 
 export async function renderReceipt(deal: SavedDeal): Promise<HTMLCanvasElement> {
- if (document.fonts?.ready) await document.fonts.ready;
+ await waitForFonts(1500);
  const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1350;
  const ctx = canvas.getContext('2d');
  if (!ctx) throw new Error('Receipt export is unavailable in this browser.');
@@ -62,11 +72,27 @@ export async function renderReceipt(deal: SavedDeal): Promise<HTMLCanvasElement>
  return canvas;
 }
 
-export async function downloadReceipt(deal: SavedDeal) {
+export interface ReceiptArtifact {
+ blob: Blob;
+ file: File;
+ previewUrl: string;
+ filename: string;
+}
+
+export async function generateReceiptArtifact(deal: SavedDeal): Promise<ReceiptArtifact> {
  const canvas = await renderReceipt(deal);
- const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('PNG export failed.')), 'image/png'));
- const url = URL.createObjectURL(blob);
- const link = document.createElement('a'); link.href = url; link.download = receiptFilename(deal.terms.contractorName);
+ const blob = await new Promise<Blob>((resolve, reject) =>
+  canvas.toBlob(value => (value ? resolve(value) : reject(new Error('PNG export failed.'))), 'image/png'),
+ );
+ const filename = receiptFilename(deal.terms.contractorName || 'deal');
+ const file = new File([blob], filename, { type: 'image/png' });
+ const previewUrl = URL.createObjectURL(blob);
+ return { blob, file, previewUrl, filename };
+}
+
+export async function downloadReceipt(deal: SavedDeal) {
+ const { previewUrl, filename } = await generateReceiptArtifact(deal);
+ const link = document.createElement('a'); link.href = previewUrl; link.download = filename;
  document.body.appendChild(link); link.click(); link.remove();
- window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+ window.setTimeout(() => URL.revokeObjectURL(previewUrl), 1000);
 }

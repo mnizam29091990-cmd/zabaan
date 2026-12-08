@@ -7,7 +7,11 @@ export const logger = pino({
   redact: [
     "req.headers.authorization",
     "req.headers.cookie",
+    "req.headers['api-subscription-key']",
+    "req.headers['x-api-key']",
     "res.headers['set-cookie']",
+    "*.SARVAM_API_KEY",
+    "*.SESSION_SECRET",
   ],
   ...(isProduction
     ? {}

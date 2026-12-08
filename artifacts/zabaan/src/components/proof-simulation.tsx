@@ -10,7 +10,7 @@ export function ProofSimulation({ payload, hash }: { payload: string; hash: stri
  async function verify(tamper: boolean) {
   const id = ++request.current; setBusy(true); setError('');
   try { const next = await checkProof(payload, hash, tamper); if (request.current === id) setResult(next); }
-  catch { if (request.current === id) setError('Verification unavailable. Please use HTTPS or localhost.'); }
+  catch { if (request.current === id) setError('Verification unavailable. Please open this app over HTTPS.'); }
   finally { if (request.current === id) setBusy(false); }
  }
  return <section className="min-w-0 space-y-3 border-t pt-3">

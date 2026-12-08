@@ -1,7 +1,33 @@
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+function healthEndpointPlugin(): Plugin {
+  const handleHealth = (
+    req: { method?: string; url?: string },
+    res: { statusCode: number; setHeader: (k: string, v: string) => void; end: (b: string) => void },
+    next: () => void,
+  ) => {
+    const pathname = (req.url ?? '').split('?')[0];
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/api/health') {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(req.method === 'HEAD' ? '' : JSON.stringify({ status: 'ok' }));
+      return;
+    }
+    next();
+  };
+  return {
+    name: 'zabaan-api-health',
+    configureServer(server) {
+      server.middlewares.use(handleHealth);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handleHealth);
+    },
+  };
+}
 
 // Replit sets PORT and BASE_PATH for its preview proxy. Everywhere else
 // (local machines, Docker) the app needs no environment variables at all.
@@ -36,7 +62,7 @@ const replitDevPlugins =
 
 export default defineConfig({
   base: basePath,
-  plugins: [react(), tailwindcss(), ...replitDevPlugins],
+  plugins: [healthEndpointPlugin(), react(), tailwindcss(), ...replitDevPlugins],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
