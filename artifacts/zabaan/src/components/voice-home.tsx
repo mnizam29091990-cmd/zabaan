@@ -3,7 +3,7 @@ import { ArrowUpRight, Check, ChevronRight, HardHat, Mic, Paintbrush, Play, Shie
 import { Button } from '@/components/ui/button';
 import { useZabaan } from '@/context/zabaan-context';
 import { rupees, type Trade } from '@/types/deal';
-import { homeDemoPairs } from '@/data/home-demos';
+import { hindiHomeDemos, homeDemoPairs } from '@/data/home-demos';
 import { parseTranscript } from '@/lib/parser';
 import { auditTerms } from '@/lib/rulesEngine';
 import { VoiceWaveform } from '@/components/voice-waveform';
@@ -52,8 +52,8 @@ export function VoiceHome() {
    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="min-w-0 text-sm font-bold">Try a real job-site deal</h2><Button variant={pairIndex === 1 ? 'soft' : 'ghost'} size="sm" className="h-8 gap-1 px-2 text-[10px]" aria-label="More demos" aria-pressed={pairIndex === 1} onClick={() => setPairIndex(index => (index + 1) % homeDemoPairs.length)}>More demos <ChevronRight className="size-3" /></Button></div>
    <p className="sr-only" role="status">Demo pair {pairIndex + 1} of {homeDemoPairs.length}</p>
    <div className="mt-3 grid w-full min-w-0 grid-cols-1 gap-2.5">
-    {homeDemoPairs[pairIndex]!.map(({ scenario, contractor }) => { const Icon = trades.find(t => t.name === scenario.trade)?.icon ?? Waves; const terms = parseTranscript(scenario.spoken, scenario.trade); const gaps = auditTerms(terms).filter(check => !check.passed).length; return <Button variant="outline" className="demo-tile" key={scenario.id} data-active={demoPlaying && demo?.id === scenario.id} onClick={() => { playDemo(scenario, true); transcriptPreview.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }} aria-label={`Play ${scenario.location} demo`}>
-     <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground"><Icon className="size-3.5 shrink-0 text-primary" />{scenario.location} · {scenario.language === 'tenglish' ? 'TENGLISH' : 'HINGLISH'}</span>
+    {(language === 'hinglish' ? hindiHomeDemos : homeDemoPairs[pairIndex]!).map(({ scenario, contractor }) => { const Icon = trades.find(t => t.name === scenario.trade)?.icon ?? Waves; const terms = parseTranscript(scenario.spoken, scenario.trade); const gaps = auditTerms(terms).filter(check => !check.passed).length; return <Button variant="outline" className="demo-tile" key={scenario.id} data-active={demoPlaying && demo?.id === scenario.id} onClick={() => { playDemo(scenario, true); transcriptPreview.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }} aria-label={`Play ${scenario.location} demo`}>
+     <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground"><Icon className="size-3.5 shrink-0 text-primary" />{scenario.location} · {scenario.language === 'tenglish' ? 'TENGLISH' : 'हिन्दी / HINGLISH'}</span>
      <div className="min-w-0"><h3 className="break-words text-[13px] font-bold">{scenario.title}</h3><p className="mt-1 break-words text-[11px] text-muted-foreground">{rupees(terms.totalAmount)} · {contractor}</p></div>
      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]"><span className="flex items-center gap-1 text-warning"><ShieldCheck className="size-3" />{gaps} hidden {gaps === 1 ? 'gap' : 'gaps'}</span><span className="flex items-center gap-1 font-semibold text-primary"><Play className="size-3 fill-current" /> Play deal</span></div>
     </Button>; })}

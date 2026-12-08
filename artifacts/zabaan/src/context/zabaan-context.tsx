@@ -136,7 +136,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   const recognition = useRef<Recognition | null>(null);
   const latestSpeech = useRef('');
   const lockInFlight = useRef(false);
-  const commitText = useRef<(text: string) => void>(() => {});
+  const commitText = useRef<(text: string, overrideLanguage?: Language) => void>(() => {});
   const draftRef = useRef<DealTerms | null>(null);
   const demoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [demoPlaying, setDemoPlaying] = useState(false);
@@ -262,23 +262,25 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  function auditPrompt(next: DealTerms, scenario?: DemoScenario) {
+  function auditPrompt(next: DealTerms, scenario?: DemoScenario, overrideLanguage?: Language) {
     if (canLock(next) || isMicCheck(next)) return;
+    const activeLanguage = overrideLanguage ?? language;
     void refereeAudio(
       scenario?.id,
       scenario
-        ? language === 'tenglish'
+        ? activeLanguage === 'tenglish'
           ? scenario.teSpeechText
           : scenario.hiSpeechText
-        : nativeAuditPrompt(next, language),
+        : nativeAuditPrompt(next, activeLanguage),
       englishAuditPrompt(next),
-      language,
+      activeLanguage,
     );
   }
 
-  function processText(text: string) {
+  function processText(text: string, overrideLanguage?: Language) {
     if (!text.trim()) return;
     cancelDemoPreview();
+    if (overrideLanguage) setLanguage(overrideLanguage);
     const draft = draftRef.current;
     const previous = draft && !isMicCheck(draft) ? draft : undefined;
     const next = parseTranscript(text, trade, previous);
@@ -288,7 +290,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     setFallback(false);
     setError('');
     setDemo(null);
-    auditPrompt(next);
+    auditPrompt(next, undefined, overrideLanguage);
   }
 
   function updateDraft(patch: DraftPatch) {
@@ -497,7 +499,14 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
             return;
           }
           setVoiceStatus('auditing');
-          commitText.current(result.transcript);
+          const detectedLang: Language | undefined =
+            result.language_code === 'hi-IN'
+              ? 'hinglish'
+              : result.language_code === 'te-IN'
+                ? 'tenglish'
+                : undefined;
+          if (detectedLang) setLanguage(detectedLang);
+          commitText.current(result.transcript, detectedLang);
           setVoiceStatus('idle');
         })
         .catch(err => {

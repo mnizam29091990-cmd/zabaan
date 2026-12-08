@@ -9,10 +9,10 @@ export { normalizeSpeech } from '@/lib/spoken-numbers';
 interface Evidence { inferredTotal: boolean; inferred: Set<string>; percent?: number }
 const evidence = new WeakMap<DealTerms, Evidence>();
 function contractorName(transcript: string): string | undefined {
- const honorific = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|bhai|anna|ji|భాయ్|భయ్యా|भैया|भाई|जी|mestri|మేస్త్రి|मिस्त्री|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
+ const honorific = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|bhai|anna|ji|భాయ్|భయ్యా|भैया|भाई|जी|mestri|మేస్త్రి|मिस्त्री|mistri|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
  const comma = transcript.match(/^\s*([\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+)?)\s*,/u)?.[1];
  const preposition = transcript.match(/\b(?:to|with|for)\s+([\p{L}\p{M}]+)/iu)?.[1];
- const excluded = /^(?:total|advance|balance|sorry|material|materials|hello|hi|please|actually|contractor|homeowner|owner|client|painting|plumbing|waterproofing|labour|labor|the|a)\b/i;
+ const excluded = /^(?:total|advance|balance|sorry|material|materials|hello|hi|please|actually|contractor|homeowner|owner|client|painting|plumbing|waterproofing|labour|labor|the|a|mistri|मिस्त्री|thekedar|ठेकेदार|maalik|मालिक|पुताई|पेंटिंग|प्लंबिंग|बिजली|सिविल)\b/iu;
  for (const candidate of [honorific, comma, preposition]) {
   const name = candidate?.replace(/^(?:to|with|for|అంటే|వచ్చేసి|సో|painting|పెయింటింగ్|और|तो)\s+/iu, '').trim();
   if (name && !excluded.test(name)) return name;
@@ -20,18 +20,23 @@ function contractorName(transcript: string): string | undefined {
  return undefined;
 }
 function owner(text: string): MaterialOwner | null {
+ const item = '(?:सामान|मटेरियल|पेंट|material|materials|paint)';
+ const ownerActor = '(?:मकान\\s*मालिक|घर\\s*का\\s*मालिक|घर\\s*के\\s*मालिक|\\bmaalik\\b|\\bmalik\\b|\\bowner\\b)';
+ const contractorActor = '(?:ठेकेदार|कारीगर|\\bthekedar\\b|\\bkarigar\\b|\\bcontractor\\b|\\bpainter\\b)';
  const rules: [MaterialOwner, RegExp][] = [
-  ['Homeowner', /maadhi|maade|\bmemu\b|nenu isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే తెచ్చుకోండి|మీరు తెచ్చుకోండి|నేను ఓన్లీ లేబర్|ఓన్లీ లేబర్|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|సిర్ఫ్|సామగ్రి మాది|\bhomeowner\b|\bowner\b|\bclient\b|\bmera\b|\bhamara\b|without materials?|we (?:provide|supply) materials|hum denge|हम देंगे|हमारा|मेरा|सिर्फ लेबर|मटेरियल आपका/gu],
-  ['Contractor', /needhe|meedhe|నీదే|నేనే భరిస్తాను|గారు భరిస్తారు|నేనే తెస్తాను|మెటీరియల్ నాదే|విత్ మెటీరియల్|మెటీరియల్ తో|with materials?|including materials?|included|\bcontractor\b|aapka|tumhara|आपका|तुम्हारा|मटेरियल के साथ|material ke saath|material[^.!।]{0,25}(?:contractor|you provide)/gu],
-  ['Split', /material[^.!।]{0,25}(?:split|share|both)|ఇద్దరం|दोनों/gu],
+  ['Homeowner', new RegExp(`maadhi|maade|\\bmemu\\b|nenu isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే తెచ్చుకోండి|మీరు తెచ్చుకోండి|నేను ఓన్లీ లేబర్|ఓన్లీ లేబర్|లేబర్ మాత్రమే|labou?r only|only labou?r|sirf labou?r|సిర్ఫ్|సామగ్రి మాది|\\bhomeowner\\b|\\bowner\\b|\\bclient\\b|\\bmera\\b|\\bhamara\\b|without materials?|we (?:provide|supply) materials|hum denge|हम देंगे|हमारा|मेरा|सिर्फ लेबर|मटेरियल आपका|${ownerActor}[^.!।]{0,25}${item}|${item}[^.!।]{0,25}${ownerActor}`, 'gu')],
+  ['Contractor', new RegExp(`needhe|meedhe|నీదే|నేనే భరిస్తాను|గారు భరిస్తారు|నేనే తెస్తాను|మెటీరియల్ నాదే|విత్ మెటీరియల్|మెటీరియల్ తో|with materials?|including materials?|included|\\bcontractor\\b|aapka|tumhara|आपका|तुम्हारा|मटेरियल के साथ|material ke saath|material[^.!।]{0,25}(?:contractor|you provide)|${contractorActor}[^.!।]{0,25}${item}|${item}[^.!।]{0,25}${contractorActor}`, 'gu')],
+  ['Split', /material[^.!।]{0,25}(?:split|share|both)|(?:सामान|मटेरियल|पेंट)[^.!।]{0,25}दोनों|ఇద్దరం|दोनों/gu],
  ];
  const matches = rules.flatMap(([value, pattern]) => Array.from(text.matchAll(pattern), match => ({ value, end: match.index! + match[0].length, length: match[0].length })));
  return matches.sort((a,b) => a.end - b.end || a.length - b.length).at(-1)?.value ?? null;
 }
 function deadline(text: string): string {
  if (/day after tomorrow/i.test(text)) return 'Day after tomorrow';
- const match = text.match(/(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:evening|morning|afternoon))?|today|tomorrow|next week|this weekend|(?:in\s+|within\s+)?\d+\s*(?:days|weeks)(?:\s*(?:lopala|tak))?|repu|ellundi|ee varam|kal\b|parso|agle hafte|(?:by|before|finish by|deadline)\s+\d{1,2}(?:[\/-]\d{1,2}(?:[\/-]\d{2,4})?|(?:st|nd|rd|th)|\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+\d{4})?)|(?:వచ్చే\s+)?(?:సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం|ఆదివారం)(?:\s*(?:సాయంత్రం|ఉదయం))?|ఎల్లుండి|రేపు|వచ్చే వారం|\d+\s*రోజుల్లో(?:\s*లోపల)?|(?:अगले\s+)?(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार)(?:\s*(?:शाम|सुबह))?|परसों|कल|अगले हफ्ते|\d+\s*दिन(?:ों)?(?:\s*तक)?/i);
- return match?.[0]?.replace(/^by |^before |^finish by |^deadline /, '').replace(/\b[a-z]/g, c => c.toUpperCase()) ?? '';
+ const match = text.match(/(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:evening|morning|afternoon))?|itva+r|itwa+r|today|tomorrow|next week|this weekend|(?:in\s+|within\s+)?\d+\s*(?:days|weeks)(?:\s*(?:lopala|tak))?|repu|ellundi|ee varam|kal\b|parso|agle hafte|is+\s+hafte|\d{1,2}\s*(?:तारीख|tarikh)(?:\s*(?:तक|tak))?|(?:तारीख|tarikh)\s*\d{1,2}|(?:by|before|finish by|deadline)\s+\d{1,2}(?:[\/-]\d{1,2}(?:[\/-]\d{2,4})?|(?:st|nd|rd|th)|\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+\d{4})?)|(?:వచ్చే\s+)?(?:సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం|ఆదివారం)(?:\s*(?:సాయంత్రం|ఉదయం))?|ఎల్లుండి|రేపు|వచ్చే వారం|\d+\s*రోజుల్లో(?:\s*లోపల)?|(?:अगले\s+)?(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार|इतवार)(?:\s*(?:शाम|सुबह))?|परसों|कल|इस हफ्ते|अगले हफ्ते|\d+\s*दिन(?:ों)?(?:\s*तक)?/i);
+ if (!match?.[0]) return '';
+ if (/^itva+r$|^itwa+r$/i.test(match[0])) return 'Sunday';
+ return match[0].replace(/^by |^before |^finish by |^deadline /, '').replace(/\b[a-z]/g, c => c.toUpperCase());
 }
 function extractOwnerPhoneMatch(transcript: string): { raw: string; digits: string } | undefined {
  const cued = transcript.match(/(?:owner|customer|homeowner|client|whatsapp|phone|mobile|number|no\.?|contact|నెంబర్|నంబర్|ఫోన్|नंबर|मोबाइल|फोन)[\s:,-]*(?:\+?91[\s-]?)?0?(\d(?:[\s-]?\d){9})(?!\d)/iu);
@@ -57,21 +62,30 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
  const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: canonical.split(/[.!।]/)[0]?.trim() ?? canonical, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
  if (ownerPhoneMatch) terms.ownerPhone = ownerPhoneMatch.digits;
  if (!previous) {
-  if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग/.test(text)) terms.trade = 'Plumbing';
-  else if (/wiring|electrical|వైరింగ్|वायरिंग/.test(text)) terms.trade = 'Electrical';
-  else if (/waterproof|civil work|వాటర్.?ప్రూఫ్/.test(text)) terms.trade = 'Civil Work';
-  else if (/painting|పెయింటింగ్|पेंटिंग/.test(text)) terms.trade = 'Painting';
+  if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग|(?<![\p{L}\p{M}])नल(?![\p{L}\p{M}])/u.test(text)) terms.trade = 'Plumbing';
+  else if (/wiring|electrical|వైరింగ్|वायरिंग|बिजली/u.test(text)) terms.trade = 'Electrical';
+  else if (/waterproof|civil work|civil|వాటర్.?ప్రూఫ్|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल/u.test(text)) terms.trade = 'Civil Work';
+  else if (/painting|putai|పెయింటింగ్|पेंटिंग|पुताई/u.test(text)) terms.trade = 'Painting';
  }
  const name = contractorName(canonical); if (name) terms.contractorName = name;
  if (!previous) {
   if (/3BHK.*(?:అపార్ట్మెంట్|apartment)/iu.test(canonical) && terms.trade === 'Painting') terms.scope = '3BHK Apartment Painting';
   else {
-   const work = canonical.split(/[.!।]/).find(part => /painting|plumbing|wiring|electrical|waterproof|civil work|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|प्लंबिंग|वायरिंग/iu.test(part));
-   if (work) terms.scope = work.split(/(?<![\p{L}\p{M}])(?:total|cost|advance|మొత్తం|कुल|एडवांस)(?![\p{L}\p{M}])/iu)[0]!.trim() || `${terms.trade} Work`;
+   const work = canonical.split(/[.!।]/).find(part => /painting|putai|plumbing|wiring|electrical|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री/iu.test(part));
+   if (work) terms.scope = work.split(/(?<![\p{L}\p{M}])(?:total|cost|advance|మొత్తం|कुल|फाइनल|टोटल|एडवांस|पहले|अभी|बाकी)(?![\p{L}\p{M}])/iu)[0]!.trim() || `${terms.trade} Work`;
   }
  }
  const scenario = demoScenarios.find(d => text.includes(normalizeSpeech(d.spoken).slice(0, 35)));
- if (scenario) terms.scope = scenario.id === 'vijayawada' ? 'Entire 2BHK · Asian Paints Apex painting' : scenario.id === 'guntur' ? 'Waterproofing · 2 bathrooms' : 'Entire 3BHK · Havells wiring & lights';
+ if (scenario) {
+  terms.scope =
+   scenario.id === 'vijayawada'
+    ? 'Entire 2BHK · Asian Paints Apex painting'
+    : scenario.id === 'guntur'
+     ? 'Waterproofing · 2 bathrooms'
+     : scenario.id === 'noida'
+      ? 'Entire 3BHK · Havells wiring & lights'
+      : 'Entire 3BHK · Asian Paints painting (Hindi)';
+ }
  const materialOwner = owner(text); if (materialOwner) terms.materialOwner = materialOwner;
  const completion = deadline(text); if (completion) terms.deadline = completion;
  const priorEvidence = previous && evidence.get(previous);
@@ -122,7 +136,7 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
   if (!balance && terms.totalAmount > sum) infer('on-completion', 'On completion', terms.totalAmount - sum);
   terms.milestones.sort((a, b) => a.id === 'advance' ? -1 : b.id === 'advance' ? 1 : a.id === 'on-completion' ? 1 : b.id === 'on-completion' ? -1 : 0);
  }
- if (!previous && !name && !scenario && terms.totalAmount > 0 && !/painting|plumbing|wiring|electrical|waterproof|civil|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|प्लंबिंग|वायरिंग/i.test(terms.scope)) terms.scope = `${terms.trade} Work`;
+ if (!previous && !name && !scenario && terms.totalAmount > 0 && !/painting|putai|plumbing|wiring|electrical|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री/i.test(terms.scope)) terms.scope = `${terms.trade} Work`;
  evidence.set(terms, source);
  return terms;
 }

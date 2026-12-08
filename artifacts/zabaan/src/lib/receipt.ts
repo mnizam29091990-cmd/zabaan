@@ -45,13 +45,32 @@ export async function renderReceipt(deal: SavedDeal): Promise<HTMLCanvasElement>
   if (line) rows.push({ text: line, bold });
   rows.push({ text: '', bold: false, gap: 14 });
  };
- wrap(`${deal.terms.contractorName} · ${rupees(deal.terms.totalAmount)}`, true);
+ const isHindi = deal.language === 'hinglish';
+ wrap(
+  isHindi
+   ? `${deal.terms.contractorName} · कुल राशि ${rupees(deal.terms.totalAmount)}`
+   : `${deal.terms.contractorName} · ${rupees(deal.terms.totalAmount)}`,
+  true,
+ );
  wrap(nativeSummary(deal.terms, deal.language));
  wrap(`Work scope: ${displayScope(deal.terms, deal.transcript)}`);
- wrap(`Materials owner: ${deal.terms.materialOwner ?? 'Not specified'}`);
+ wrap(
+  isHindi
+   ? `सामान कौन लाएगा / Materials owner: ${deal.terms.materialOwner ?? 'Not specified'}`
+   : `Materials owner: ${deal.terms.materialOwner ?? 'Not specified'}`,
+ );
  wrap(`Finish by: ${deal.terms.deadline}`);
- wrap('Milestone payments', true);
- deal.terms.milestones.forEach(m => wrap(`${m.label}: ${rupees(m.amount)} · ${m.status}`));
+ wrap(isHindi ? 'भुगतान विवरण · Milestone payments' : 'Milestone payments', true);
+ deal.terms.milestones.forEach(m => {
+  const label = isHindi
+   ? m.id === 'advance'
+    ? 'एडवांस / Advance'
+    : m.id === 'on-completion'
+     ? 'बाकी भुगतान / On completion'
+     : m.label
+   : m.label;
+  wrap(`${label}: ${rupees(m.amount)} · ${m.status}`);
+ });
  wrap(`Locked: ${formatIST(deal.timestamp)}`);
  const totalHeight = rows.reduce((sum, row) => sum + (row.gap ?? 46), 0);
  const scale = Math.min(1, 950 / totalHeight);

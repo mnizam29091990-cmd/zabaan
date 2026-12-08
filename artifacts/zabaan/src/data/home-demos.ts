@@ -31,3 +31,8 @@ export const homeDemoPairs = [
  [{ scenario: demoScenarios[0]!, contractor: 'Ramesh garu' }, { scenario: demoScenarios[1]!, contractor: 'Suresh' }],
  [{ scenario: hyderabad, contractor: 'Prakash garu' }, { scenario: warangal, contractor: 'Ravi anna' }],
 ] as const;
+
+export const hindiHomeDemos = [
+ { scenario: demoScenarios[3]!, contractor: 'राजेश भैया' },
+ { scenario: demoScenarios[2]!, contractor: 'Bhaiya' },
+] as const;

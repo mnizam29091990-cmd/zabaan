@@ -30,7 +30,7 @@ export function normalizeSpeech(text: string): string {
   const after = source.slice(offset + word.length);
   if (/^\s*(?:bhk|bathrooms?|rooms?|coats?|days?|weeks?|sqft|bags?|litres?|liters?)\b/.test(after)) return word;
   const context = source.slice(Math.max(0, offset - 35), offset + word.length + 35);
-  const priceContext = /total|final|full|deal|package|quote|estimate|rate|cost|budget|advance|balance|remaining|token|booking|initial|upfront|first|ippudu|mundu|abhi|pehle|starting|rest|completion|taruvatha|mottam|mottham|poora|kul|rupees?|rs\b|మొత్తం|అడ్వాన్స్|బ్యాలెన్స్|కుల|कुल|एडवांस|बाकी/.test(context);
+  const priceContext = /total|final|full|deal|package|quote|estimate|rate|cost|budget|advance|balance|remaining|token|booking|initial|upfront|first|ippudu|mundu|abhi|pehle|starting|rest|completion|taruvatha|mottam|mottham|poora|kul|rupees?|rs\b|మొత్తం|అడ్వాన్స్|బ్యాలెన్స్|కుల|कुल|फाइनल|टोटल|एडवांस|पहले|अभी|बाकी|बाद में/.test(context);
   return priceContext || /^\s*[.,]?\s*1000(?!\d)/.test(after) || new RegExp(`^\\s*${units}(?![\\p{L}\\p{M}])`, 'u').test(after) ? String(words[word]) : word;
  });
  normalized = normalized.replace(/(?<![\d.])([1-9]\d?)(?:\s*[.,]\s*|\s+)1000(?!\d)/g, (_, value: string) => String(Number(value) * 1000));

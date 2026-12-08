@@ -1,7 +1,7 @@
 // Stage 0 is parse-only. Never replace the original words displayed or hashed.
 const greeting = /^(?:హాయ్\s+అండి|హలో\s+అండి|నమస్తే\s+అండి|హలో|హాయ్|నమస్తే|నమస్కారం|అండి|సారీ|సో|हेलो\s+जी|नमस्ते\s+जी|हेलो|नमस्ते|हाय|hello|hi|hey)(?![\p{L}\p{M}])[\s,.!।:;-]*/iu;
 const days: Record<string, string> = {
- 'సండే': 'Sunday', 'ఆదివారం': 'Sunday', 'రవివార్': 'Sunday', 'रविवार': 'Sunday',
+ 'సండే': 'Sunday', 'ఆదివారం': 'Sunday', 'రవివార్': 'Sunday', 'रविवार': 'Sunday', 'इतवार': 'Sunday',
  'మండే': 'Monday', 'సోమవారం': 'Monday', 'सोमवार': 'Monday',
  'ట్యూస్డే': 'Tuesday', 'ట్యూస్‌డే': 'Tuesday', 'మంగళవారం': 'Tuesday', 'मंगलवार': 'Tuesday',
  'వెనస్డే': 'Wednesday', 'వెడ్నెస్డే': 'Wednesday', 'బుధవారం': 'Wednesday', 'बुधवार': 'Wednesday',

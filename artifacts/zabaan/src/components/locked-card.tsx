@@ -102,7 +102,15 @@ export function LockedCard() {
   const telugu = language === 'tenglish';
   const native = nativeSummary(terms, language);
   const lockedAt = formatIST(timestamp);
-  const whatsapp = `ZABAAN LOCKED | ${telugu ? 'మాట ఖరారు' : 'ज़बान पक्की'}\n\n${native}\n\n${englishSummary(terms)}\n\n${terms.milestones.map((m) => `${m.label}: ${rupees(m.amount)}`).join('\n')}\n\nLocked: ${lockedAt}\nSHA-256: ${hash}`;
+  const milestoneLines = terms.milestones
+    .map((m) => {
+      if (telugu) return `${m.label}: ${rupees(m.amount)}`;
+      const hiLabel =
+        m.id === 'advance' ? 'एडवांस / Advance' : m.id === 'on-completion' ? 'बाकी भुगतान / On completion' : m.label;
+      return `${hiLabel}: ${rupees(m.amount)}`;
+    })
+    .join('\n');
+  const whatsapp = `ZABAAN LOCKED | ${telugu ? 'మాట ఖరారు' : 'ज़बान पक्की'}\n\n${native}\n\n${englishSummary(terms)}\n\n${milestoneLines}\n\nLocked: ${lockedAt}\nSHA-256: ${hash}`;
 
   const ownerDigits = normalizeIndianPhone(ownerPhone);
   const hasValidOwnerPhone = isValidIndianPhone(ownerDigits);
