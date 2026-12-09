@@ -1,5 +1,6 @@
 import { nativeSummary } from '@/lib/bilingual';
 import { displayScope, formatIST } from '@/lib/display';
+import { formatDeadlineDisplay } from '@/lib/deadlineResolver';
 import { rupees, type SavedDeal } from '@/types/deal';
 
 const fonts = "'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif";
@@ -59,7 +60,7 @@ export async function renderReceipt(deal: SavedDeal): Promise<HTMLCanvasElement>
    ? `सामान कौन लाएगा / Materials owner: ${deal.terms.materialOwner ?? 'Not specified'}`
    : `Materials owner: ${deal.terms.materialOwner ?? 'Not specified'}`,
  );
- wrap(`Finish by: ${deal.terms.deadline}`);
+ wrap(`Finish by: ${formatDeadlineDisplay(deal.terms.deadline, deal.terms.resolvedDeadline)}`);
  wrap(isHindi ? 'भुगतान विवरण · Milestone payments' : 'Milestone payments', true);
  deal.terms.milestones.forEach(m => {
   const label = isHindi

@@ -1,5 +1,10 @@
 import type { DealTerms, Language, MaterialOwner, Milestone, Trade } from '@/types/deal';
 import { markCalculatedRemainder } from '@/lib/rulesEngine';
+import {
+  parseDeadlineTemporal,
+  resolveDeadline,
+  type DeadlineTemporal,
+} from '@/lib/deadlineResolver';
 
 export type ExtractedLanguageCode = 'te-IN' | 'hi-IN' | 'en-IN';
 export type ExtractedTrade = 'painting' | 'plumbing' | 'electrical' | 'civil' | 'other';
@@ -17,6 +22,7 @@ export interface ExtractedDeal {
   completionIsRelativeRemainder?: boolean;
   materialsOwnership: 'homeowner' | 'contractor' | null;
   deadline: string | null;
+  deadlineTemporal?: DeadlineTemporal | null;
 }
 
 export interface PreviousDealPayload {
@@ -32,6 +38,7 @@ export interface PreviousDealPayload {
   completionIsRelativeRemainder?: boolean;
   materialsOwnership: 'homeowner' | 'contractor' | null;
   deadline: string | null;
+  deadlineTemporal?: DeadlineTemporal | null;
 }
 
 const TRADE_MAP: Record<Exclude<ExtractedTrade, 'other'>, Trade> = {
@@ -168,6 +175,21 @@ export function applyExtractedDeal(
     milestones,
   };
   if (ownerPhone) terms.ownerPhone = ownerPhone;
+
+  const deadlineChanged = Boolean(extracted.deadline?.trim() && extracted.deadline.trim() !== previous?.deadline);
+  const temporal =
+    extracted.deadlineTemporal ??
+    (deadline ? parseDeadlineTemporal(deadline) : null);
+  const resolved = temporal ? resolveDeadline(temporal) : null;
+  if (resolved) {
+    if (!terms.deadline.trim()) terms.deadline = resolved.display;
+    terms.resolvedDeadline = resolved.display;
+    terms.resolvedDeadlineIso = resolved.isoDate;
+  } else if (!deadlineChanged && previous?.resolvedDeadline) {
+    terms.resolvedDeadline = previous.resolvedDeadline;
+    if (previous.resolvedDeadlineIso) terms.resolvedDeadlineIso = previous.resolvedDeadlineIso;
+  }
+
   if (remainderNote) markCalculatedRemainder(terms, remainderNote);
   return terms;
 }

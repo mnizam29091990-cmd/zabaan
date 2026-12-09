@@ -16,7 +16,7 @@ export function DealAudit() {
  const processingVoice = voiceStatus === 'transcribing' || voiceStatus === 'auditing';
  const voiceStatusLabel = voiceStatus === 'transcribing' ? 'Transcribing...' : voiceStatus === 'auditing' ? 'Auditing...' : 'Listening...';
  if (!terms) return null;
- if (isMicCheck(terms)) return <main className="px-6 pt-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 110px)' }}>
+ if (isMicCheck(terms)) return <main className="px-6 pt-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 24px) + 140px)' }}>
   <Button variant="ghost" size="sm" className="-ml-3 mb-5 text-muted-foreground" onClick={newDeal}><ArrowLeft />Back to recording</Button>
   <section role="status" className="rounded-lg border border-primary/20 bg-accent p-4">
    <h1 className="flex items-center gap-2 text-base font-bold text-primary"><Mic className="size-5" />Mic is working!</h1>
@@ -28,7 +28,7 @@ export function DealAudit() {
   <Button variant="link" className="mt-3 h-auto w-full whitespace-normal text-[10px]" onClick={() => setFallback(true)}>Test Live Parser with Custom Text</Button>
  </main>;
  const checks = auditTerms(terms); const ready = canLock(terms); const failures = checks.filter(c => !c.passed);
- return <main className="px-6 pt-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 110px)' }}>
+ return <main className="px-6 pt-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 24px) + 140px)' }}>
   <Button variant="ghost" size="sm" className="-ml-3 mb-5 text-muted-foreground" onClick={newDeal}><ArrowLeft /> Back to recording</Button>
   <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[1.5px] text-primary"><ShieldCheck className="size-3.5" /> Step 02 · Check the promise</div>
   <h1 className="mt-3 text-[28px] font-extrabold">{ready ? 'Every detail. Agreed.' : 'Good words. Clear terms.'}</h1>

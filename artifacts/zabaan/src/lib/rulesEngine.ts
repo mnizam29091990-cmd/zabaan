@@ -1,4 +1,5 @@
 import { rupees, type DealTerms } from '@/types/deal';
+import { formatDeadlineDisplay } from '@/lib/deadlineResolver';
 export interface AuditCheck { id: 'math' | 'materials' | 'deadline'; title: string; passed: boolean; detail: string; note?: string }
 export interface CalculatedRemainderNote { total: number; deducted: number; completion: number }
 const calculatedRemainders = new WeakMap<DealTerms, CalculatedRemainderNote>();
@@ -20,7 +21,7 @@ export function auditTerms(terms: DealTerms): AuditCheck[] {
   return [
     { id: 'math', title: 'Milestone math', passed: mathPassed, detail: mathDetail, ...(mathNote ? { note: mathNote } : {}) },
     { id: 'materials', title: 'Materials ownership', passed: terms.materialOwner !== null, detail: terms.materialOwner === 'Homeowner' ? 'Homeowner provides materials (Labour only)' : terms.materialOwner === 'Contractor' ? 'Contractor includes materials' : terms.materialOwner === 'Split' ? 'Both parties share materials' : 'Who pays for materials? Not stated.' },
-    { id: 'deadline', title: 'Completion deadline', passed: Boolean(terms.deadline.trim()), detail: terms.deadline || 'Completion date not stated.' },
+    { id: 'deadline', title: 'Completion deadline', passed: Boolean(terms.deadline.trim()), detail: terms.deadline.trim() ? formatDeadlineDisplay(terms.deadline, terms.resolvedDeadline) : 'Completion date not stated.' },
   ];
 }
 export const canLock = (terms: DealTerms) => auditTerms(terms).every(check => check.passed);

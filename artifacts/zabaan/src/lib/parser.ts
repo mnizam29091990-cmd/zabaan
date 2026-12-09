@@ -4,6 +4,7 @@ import { normalizeSpeech } from '@/lib/spoken-numbers';
 import { moneyMentions, hasRelativeRemainderCue } from '@/lib/money';
 import { normalizeNativeScript } from '@/lib/native-script';
 import { markCalculatedRemainder } from '@/lib/rulesEngine';
+import { formatDeadlineDisplay, parseDeadlineTemporal, resolveDeadline } from '@/lib/deadlineResolver';
 export { normalizeSpeech } from '@/lib/spoken-numbers';
 // Parse-only provenance: inferred values may be recalculated; explicit values never are.
 // This is deliberately not serialized into the immutable agreement/hash or localStorage.
@@ -171,7 +172,18 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
       : 'Entire 3BHK · Asian Paints painting (Hindi)';
  }
  const materialOwner = owner(text); if (materialOwner) terms.materialOwner = materialOwner;
- const completion = deadline(text); if (completion) terms.deadline = completion;
+ const completion = deadline(text);
+ if (completion) {
+  terms.deadline = completion;
+  const resolved = resolveDeadline(parseDeadlineTemporal(canonical) ?? parseDeadlineTemporal(completion));
+  if (resolved) {
+   terms.resolvedDeadline = resolved.display;
+   terms.resolvedDeadlineIso = resolved.isoDate;
+  } else {
+   delete terms.resolvedDeadline;
+   delete terms.resolvedDeadlineIso;
+  }
+ }
  const priorEvidence = previous && evidence.get(previous);
  const source: Evidence = { inferredTotal: priorEvidence?.inferredTotal ?? false, inferred: new Set(priorEvidence?.inferred ?? []), percent: priorEvidence?.percent };
  const mentions = moneyMentions(text);
@@ -241,10 +253,20 @@ export type DraftPatch = Partial<Pick<DealTerms, 'contractorName' | 'ownerPhone'
 export function editDraft(previous: DealTerms, patch: DraftPatch): DealTerms {
  const next = { ...previous, ...patch, milestones: (patch.milestones ?? previous.milestones).map(m => ({ ...m })) };
  if ('ownerPhone' in patch && !patch.ownerPhone) delete next.ownerPhone;
+ if ('deadline' in patch) {
+  const resolved = next.deadline.trim() ? resolveDeadline(parseDeadlineTemporal(next.deadline)) : null;
+  if (resolved) {
+   next.resolvedDeadline = resolved.display;
+   next.resolvedDeadlineIso = resolved.isoDate;
+  } else {
+   delete next.resolvedDeadline;
+   delete next.resolvedDeadlineIso;
+  }
+ }
  const prior = evidence.get(previous);
  evidence.set(next, { inferredTotal: patch.totalAmount === undefined && (prior?.inferredTotal ?? false), inferred: patch.milestones ? new Set() : new Set(prior?.inferred), percent: patch.milestones ? undefined : prior?.percent });
  return next;
 }
 export function englishSummary(terms: DealTerms): string {
- return `${terms.contractorName}: ${terms.scope}. Total ₹${terms.totalAmount.toLocaleString('en-IN')}. Materials: ${terms.materialOwner ?? 'not stated'}. Finish: ${terms.deadline || 'not stated'}.`;
+ return `${terms.contractorName}: ${terms.scope}. Total ₹${terms.totalAmount.toLocaleString('en-IN')}. Materials: ${terms.materialOwner ?? 'not stated'}. Finish: ${formatDeadlineDisplay(terms.deadline, terms.resolvedDeadline) || 'not stated'}.`;
 }

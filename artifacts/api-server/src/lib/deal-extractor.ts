@@ -2,6 +2,14 @@ export type ExtractedLanguageCode = "te-IN" | "hi-IN" | "en-IN";
 export type ExtractedTrade = "painting" | "plumbing" | "electrical" | "civil" | "other";
 export type ExtractedMaterialsOwnership = "homeowner" | "contractor" | null;
 
+export interface DeadlineTemporal {
+  relativeDays: number | null;
+  targetWeekday: 0 | 1 | 2 | 3 | 4 | 5 | 6 | null;
+  weekOffset: 0 | 1 | null;
+  explicitMonthDay: string | null;
+  time24: string | null;
+}
+
 export interface ExtractedDeal {
   detectedLanguage: ExtractedLanguageCode;
   trade: ExtractedTrade;
@@ -15,6 +23,7 @@ export interface ExtractedDeal {
   completionIsRelativeRemainder: boolean;
   materialsOwnership: ExtractedMaterialsOwnership;
   deadline: string | null;
+  deadlineTemporal: DeadlineTemporal | null;
 }
 
 export type ExtractDealResult =
@@ -39,8 +48,16 @@ Rules:
    - Do NOT invent or fix bad arithmetic. If the speaker states an explicit numeric completion/balance amount and does NOT retract it, extract that exact number in "completion" and set "completionIsRelativeRemainder": false (e.g., "total 20000, advance 5000, balance 10000" MUST return total: 20000, advance: 5000, completion: 10000, completionIsRelativeRemainder: false).
    - If the speaker refers to the final payment as a relative remainder without stating an explicit number—OR retracts a misspoken balance number with "sorry" / "no wait" / "नहीं" / "కాదు" followed by a remainder phrase ("మిగతా amount", "migatha", "బాకీ", "baaki", "बाकी पैसा", "बचा हुआ", "bacha hua", "remaining amount", "balance amount", "rest of the amount", "ఎంత ఉంటుందో అంత")—DISCARD the retracted number completely (do NOT put it in "midWork" or "completion"), set "completion": null, and set "completionIsRelativeRemainder": true. Only set "midWork" when an explicit mid-stage milestone (like halfway, 50% work, after primer, after wiring, after putty) is stated.
 5. Phone number self-correction: If a speaker gives a 10-digit Indian mobile number and then corrects the ending digits with "sorry" (e.g., "9105622888 ... 228888 sorry"), replace the last N digits of the 10-digit number with the corrected digits (e.g., "9105228888") in "ownerPhone".
-6. If a previous deal JSON is provided for a follow-up correction, preserve all unchanged fields from the previous deal and update ONLY fields explicitly modified or added in the new utterance.
-7. Return ONLY valid JSON with these exact keys:
+6. Structured temporal extraction ("deadlineTemporal"):
+   - Always keep the spoken deadline text in "deadline" (e.g. "next week Tuesday", "Sunday", "tomorrow") alongside "deadlineTemporal".
+   - Do NOT calculate calendar dates or guess the current year—ONLY extract the structured fields in "deadlineTemporal" (or null if no deadline is mentioned):
+     * "relativeDays": integer or null (0 = today/aaj/eroju, 1 = tomorrow/kal/repu, 2 = day after/parson/ellundi, N = "in N days")
+     * "targetWeekday": 0|1|2|3|4|5|6 or null (0=Sunday ... 6=Saturday)
+     * "weekOffset": 0 | 1 | null (0 = upcoming/this week; 1 = explicitly "next week" / "వచ్చే వారం" / "अगले हफ्ते")
+     * "explicitMonthDay": "MM-DD" or null if an explicit date like "December 22" or "22 tarikh" is spoken
+     * "time24": "HH:mm" ONLY if a specific time is spoken ("evening 6 PM"/"సాయంత్రం 6"/"शाम 6 बजे" -> "18:00"); else null
+7. If a previous deal JSON is provided for a follow-up correction, preserve all unchanged fields from the previous deal and update ONLY fields explicitly modified or added in the new utterance. If the follow-up correction introduces a new deadline, OVERWRITE the previous "deadlineTemporal" completely so old dates/times do not leak.
+8. Return ONLY valid JSON with these exact keys:
 {
   "detectedLanguage": "te-IN" | "hi-IN" | "en-IN",
   "trade": "painting" | "plumbing" | "electrical" | "civil" | "other",
@@ -53,7 +70,14 @@ Rules:
   "completion": number | null,
   "completionIsRelativeRemainder": boolean,
   "materialsOwnership": "homeowner" | "contractor" | null,
-  "deadline": string | null
+  "deadline": string | null,
+  "deadlineTemporal": {
+    "relativeDays": number | null,
+    "targetWeekday": 0 | 1 | 2 | 3 | 4 | 5 | 6 | null,
+    "weekOffset": 0 | 1 | null,
+    "explicitMonthDay": "MM-DD" | null,
+    "time24": "HH:mm" | null
+  } | null
 }`;
 
 function sanitizePositiveNumber(value: unknown): number | null {
@@ -122,6 +146,59 @@ function sanitizeMaterialsOwnership(value: unknown): ExtractedMaterialsOwnership
   return null;
 }
 
+function sanitizeDeadlineTemporal(raw: unknown): DeadlineTemporal | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+
+  let relativeDays: number | null = null;
+  if (typeof obj.relativeDays === "number" && Number.isInteger(obj.relativeDays) && obj.relativeDays >= 0 && obj.relativeDays <= 3650) {
+    relativeDays = obj.relativeDays;
+  }
+
+  let targetWeekday: 0 | 1 | 2 | 3 | 4 | 5 | 6 | null = null;
+  if (typeof obj.targetWeekday === "number" && Number.isInteger(obj.targetWeekday) && obj.targetWeekday >= 0 && obj.targetWeekday <= 6) {
+    targetWeekday = obj.targetWeekday as 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  }
+
+  let weekOffset: 0 | 1 | null = null;
+  if (obj.weekOffset === 0 || obj.weekOffset === 1) {
+    weekOffset = obj.weekOffset;
+  }
+
+  let explicitMonthDay: string | null = null;
+  if (typeof obj.explicitMonthDay === "string") {
+    const trimmed = obj.explicitMonthDay.trim();
+    if (/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(trimmed)) {
+      explicitMonthDay = trimmed;
+    }
+  }
+
+  let time24: string | null = null;
+  if (typeof obj.time24 === "string") {
+    const trimmed = obj.time24.trim();
+    if (/^([01]\d|2[0-3]):([0-5]\d)$/.test(trimmed)) {
+      time24 = trimmed;
+    }
+  }
+
+  if (
+    relativeDays === null &&
+    targetWeekday === null &&
+    explicitMonthDay === null &&
+    time24 === null
+  ) {
+    return null;
+  }
+
+  return {
+    relativeDays,
+    targetWeekday,
+    weekOffset,
+    explicitMonthDay,
+    time24,
+  };
+}
+
 export function stripJsonCodeFences(rawText: string): string {
   const trimmed = rawText.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
@@ -155,6 +232,7 @@ export function sanitizeExtractedDeal(
     completionIsRelativeRemainder,
     materialsOwnership: sanitizeMaterialsOwnership(obj.materialsOwnership),
     deadline: sanitizeString(obj.deadline, 80),
+    deadlineTemporal: sanitizeDeadlineTemporal(obj.deadlineTemporal),
   };
 }
 
@@ -239,7 +317,7 @@ export async function extractDealFromTranscript(
       body: JSON.stringify({
         model: SARVAM_EXTRACTOR_MODEL,
         temperature: 0.1,
-        max_tokens: 400,
+        max_tokens: 550,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: SYSTEM_PROMPT },

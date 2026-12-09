@@ -31,6 +31,7 @@ import {
   isValidIndianPhone,
   normalizeIndianPhone,
 } from '@/lib/display';
+import { formatDeadlineDisplay } from '@/lib/deadlineResolver';
 import { UpiPayDialog } from '@/components/upi-pay-dialog';
 import { ProofSimulation } from '@/components/proof-simulation';
 import { TamperVerifyDialog } from '@/components/tamper-verify-dialog';
@@ -279,7 +280,7 @@ export function LockedCard() {
               ['Contractor', terms.contractorName],
               ['Work scope', displayScope(terms, transcript)],
               ['Materials owner', terms.materialOwner ?? 'Not specified'],
-              ['Finish by', terms.deadline],
+              ['Finish by', formatDeadlineDisplay(terms.deadline, terms.resolvedDeadline)],
             ].map(([label, value]) => (
               <div key={label} className="grid grid-cols-[100px_1fr] gap-3">
                 <dt className="text-muted-foreground">{label}</dt>

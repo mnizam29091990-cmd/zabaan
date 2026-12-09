@@ -52,6 +52,8 @@ const savedSchema = z.array(
       totalAmount: z.number().finite().positive(),
       materialOwner: z.enum(['Homeowner', 'Contractor', 'Split']).nullable(),
       deadline: z.string(),
+      resolvedDeadline: z.string().optional(),
+      resolvedDeadlineIso: z.string().optional(),
       milestones: z
         .array(
           z.object({
