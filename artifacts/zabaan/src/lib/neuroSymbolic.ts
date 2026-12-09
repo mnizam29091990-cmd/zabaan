@@ -1,4 +1,5 @@
 import type { DealTerms, Language, MaterialOwner, Milestone, Trade } from '@/types/deal';
+import { markCalculatedRemainder } from '@/lib/rulesEngine';
 
 export type ExtractedLanguageCode = 'te-IN' | 'hi-IN' | 'en-IN';
 export type ExtractedTrade = 'painting' | 'plumbing' | 'electrical' | 'civil' | 'other';
@@ -13,6 +14,7 @@ export interface ExtractedDeal {
   advance: number | null;
   midWork: number | null;
   completion: number | null;
+  completionIsRelativeRemainder?: boolean;
   materialsOwnership: 'homeowner' | 'contractor' | null;
   deadline: string | null;
 }
@@ -27,6 +29,7 @@ export interface PreviousDealPayload {
   advance: number | null;
   midWork: number | null;
   completion: number | null;
+  completionIsRelativeRemainder?: boolean;
   materialsOwnership: 'homeowner' | 'contractor' | null;
   deadline: string | null;
 }
@@ -116,6 +119,8 @@ export function applyExtractedDeal(
     extracted.advance !== null || extracted.midWork !== null || extracted.completion !== null;
 
   let milestones: Milestone[];
+  let remainderNote: { total: number; deducted: number; completion: number } | undefined;
+
   if (hasExtractedMilestones) {
     milestones = [];
     if (extracted.advance !== null && extracted.advance > 0) {
@@ -126,6 +131,25 @@ export function applyExtractedDeal(
     }
     if (extracted.completion !== null && extracted.completion > 0) {
       milestones.push({ id: 'on-completion', label: 'On completion', amount: extracted.completion, status: 'Pending' });
+    } else if (
+      extracted.completion === null &&
+      extracted.completionIsRelativeRemainder === true &&
+      totalAmount > 0 &&
+      extracted.advance !== null &&
+      extracted.advance >= 0 &&
+      extracted.advance < totalAmount
+    ) {
+      const deducted = Math.round((extracted.advance + (extracted.midWork ?? 0)) * 100) / 100;
+      if (deducted < totalAmount) {
+        const computedCompletion = Math.round((totalAmount - deducted) * 100) / 100;
+        milestones.push({
+          id: 'on-completion',
+          label: 'On completion',
+          amount: computedCompletion,
+          status: 'Pending',
+        });
+        remainderNote = { total: totalAmount, deducted, completion: computedCompletion };
+      }
     }
   } else if (previous) {
     milestones = previous.milestones.map(m => ({ ...m }));
@@ -144,5 +168,6 @@ export function applyExtractedDeal(
     milestones,
   };
   if (ownerPhone) terms.ownerPhone = ownerPhone;
+  if (remainderNote) markCalculatedRemainder(terms, remainderNote);
   return terms;
 }

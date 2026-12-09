@@ -12,6 +12,7 @@ export interface ExtractedDeal {
   advance: number | null;
   midWork: number | null;
   completion: number | null;
+  completionIsRelativeRemainder: boolean;
   materialsOwnership: ExtractedMaterialsOwnership;
   deadline: string | null;
 }
@@ -34,9 +35,12 @@ Rules:
    - "owner नहीं लेगा, मैं ले लूँगा मेरे तरफ से" / "owner kaadu, paint nene thestha" -> "contractor".
    - "owner buys" / "labour only" / "sirf mazdoori" / "coolie matrame" / "saman maalik layega" -> "homeowner".
 3. CRITICAL GUARDRAIL: If materials/paint/wiring/parts ownership is NOT explicitly mentioned anywhere in the transcript, return "materialsOwnership": null. NEVER guess or default it.
-4. CRITICAL GUARDRAIL: Do NOT invent or fix bad arithmetic. Extract the exact spoken numbers for total, advance, midWork, and completion so the deterministic auditor can catch mismatches (e.g., 5000 + 10000 != 20000).
-5. If a previous deal JSON is provided for a follow-up correction, preserve all unchanged fields from the previous deal and update ONLY fields explicitly modified or added in the new utterance.
-6. Return ONLY valid JSON with these exact keys:
+4. CRITICAL GUARDRAIL: Explicit completion numbers vs. relative remainder:
+   - Do NOT invent or fix bad arithmetic. If the speaker states an explicit numeric completion/balance amount and does NOT retract it, extract that exact number in "completion" and set "completionIsRelativeRemainder": false (e.g., "total 20000, advance 5000, balance 10000" MUST return total: 20000, advance: 5000, completion: 10000, completionIsRelativeRemainder: false).
+   - If the speaker refers to the final payment as a relative remainder without stating an explicit number—OR retracts a misspoken balance number with "sorry" / "no wait" / "नहीं" / "కాదు" followed by a remainder phrase ("మిగతా amount", "migatha", "బాకీ", "baaki", "बाकी पैसा", "बचा हुआ", "bacha hua", "remaining amount", "balance amount", "rest of the amount", "ఎంత ఉంటుందో అంత")—DISCARD the retracted number completely (do NOT put it in "midWork" or "completion"), set "completion": null, and set "completionIsRelativeRemainder": true. Only set "midWork" when an explicit mid-stage milestone (like halfway, 50% work, after primer, after wiring, after putty) is stated.
+5. Phone number self-correction: If a speaker gives a 10-digit Indian mobile number and then corrects the ending digits with "sorry" (e.g., "9105622888 ... 228888 sorry"), replace the last N digits of the 10-digit number with the corrected digits (e.g., "9105228888") in "ownerPhone".
+6. If a previous deal JSON is provided for a follow-up correction, preserve all unchanged fields from the previous deal and update ONLY fields explicitly modified or added in the new utterance.
+7. Return ONLY valid JSON with these exact keys:
 {
   "detectedLanguage": "te-IN" | "hi-IN" | "en-IN",
   "trade": "painting" | "plumbing" | "electrical" | "civil" | "other",
@@ -47,6 +51,7 @@ Rules:
   "advance": number | null,
   "midWork": number | null,
   "completion": number | null,
+  "completionIsRelativeRemainder": boolean,
   "materialsOwnership": "homeowner" | "contractor" | null,
   "deadline": string | null
 }`;
@@ -133,6 +138,10 @@ export function sanitizeExtractedDeal(
   const obj = raw as Record<string, unknown>;
   const workScope = sanitizeString(obj.workScope, 120) ?? "";
 
+  const completion = sanitizePositiveNumber(obj.completion);
+  const completionIsRelativeRemainder =
+    completion === null && obj.completionIsRelativeRemainder === true;
+
   return {
     detectedLanguage: sanitizeLanguage(obj.detectedLanguage, languageHint),
     trade: sanitizeTrade(obj.trade),
@@ -142,20 +151,41 @@ export function sanitizeExtractedDeal(
     total: sanitizePositiveNumber(obj.total),
     advance: sanitizePositiveNumber(obj.advance),
     midWork: sanitizePositiveNumber(obj.midWork),
-    completion: sanitizePositiveNumber(obj.completion),
+    completion,
+    completionIsRelativeRemainder,
     materialsOwnership: sanitizeMaterialsOwnership(obj.materialsOwnership),
     deadline: sanitizeString(obj.deadline, 80),
   };
 }
 
+function applyTranscriptPhoneTailCorrection(
+  ownerPhone: string | null,
+  transcript?: string,
+): string | null {
+  if (!ownerPhone || !transcript) return ownerPhone;
+  const idx = transcript.indexOf(ownerPhone);
+  if (idx < 0) return ownerPhone;
+  const after = transcript.slice(idx + ownerPhone.length, Math.min(transcript.length, idx + ownerPhone.length + 80));
+  const tailMatch =
+    after.match(/(?<!\d)(\d{4,8})\s*,?\s*(?:sorry|no\s+wait|కాదు|नहीं)/iu) ??
+    after.match(/(?:sorry|no\s+wait|కాదు|नहीं)\s*,?\s*(\d{4,8})(?!\d)/iu);
+  if (!tailMatch?.[1]) return ownerPhone;
+  const tail = tailMatch[1];
+  return `${ownerPhone.slice(0, 10 - tail.length)}${tail}`;
+}
+
 export function parseAndSanitizeModelContent(
   content: unknown,
   languageHint?: string,
+  transcript?: string,
 ): ExtractedDeal | null {
   if (typeof content !== "string" || !content.trim()) return null;
   try {
     const parsed: unknown = JSON.parse(stripJsonCodeFences(content));
-    return sanitizeExtractedDeal(parsed, languageHint);
+    const sanitized = sanitizeExtractedDeal(parsed, languageHint);
+    if (!sanitized) return null;
+    sanitized.ownerPhone = applyTranscriptPhoneTailCorrection(sanitized.ownerPhone, transcript);
+    return sanitized;
   } catch {
     return null;
   }
@@ -227,7 +257,7 @@ export async function extractDealFromTranscript(
       choices?: Array<{ message?: { content?: unknown } }>;
     };
     const content = data?.choices?.[0]?.message?.content;
-    const sanitized = parseAndSanitizeModelContent(content, languageHint);
+    const sanitized = parseAndSanitizeModelContent(content, languageHint, transcript);
     if (!sanitized) {
       return { fallback: true };
     }

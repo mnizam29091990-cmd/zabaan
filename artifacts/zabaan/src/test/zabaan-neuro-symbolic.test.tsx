@@ -13,6 +13,7 @@ import {
   type ExtractedDeal,
 } from '@/lib/neuroSymbolic';
 import { auditTerms, canLock } from '@/lib/rulesEngine';
+import { parseTranscript } from '@/lib/parser';
 import { ZabaanProvider, useZabaan } from '@/context/zabaan-context';
 
 const originalSarvamKey = process.env.SARVAM_API_KEY;
@@ -57,6 +58,7 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
       advance: 1000,
       midWork: null,
       completion: 1000,
+      completionIsRelativeRemainder: false,
       materialsOwnership: 'contractor',
       deadline: 'Sunday',
     });
@@ -88,6 +90,7 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
       advance: null,
       midWork: null,
       completion: null,
+      completionIsRelativeRemainder: false,
       materialsOwnership: null,
       deadline: null,
     });
@@ -339,5 +342,126 @@ describe('Deterministic 3-point auditor consuming Neuro-Symbolic extracted JSON'
     expect(current?.terms?.totalAmount).toBe(22000);
     expect(current?.terms?.contractorName).toBe('Rajesh');
     expect(canLock(current!.terms!)).toBe(true);
+  });
+});
+
+describe('Relative remaining-amount milestone calculation across all languages (Neuro-Symbolic + Stage 0 parity)', () => {
+  it('1) Telugu/Tenglish retracted balance + relative remainder computes completion=1400 (3/3 passed) with subtle note', () => {
+    const neuroExtracted: ExtractedDeal = {
+      detectedLanguage: 'te-IN',
+      trade: 'painting',
+      workScope: 'Painting work',
+      contractorName: null,
+      ownerPhone: '9105228888',
+      total: 1500,
+      advance: 100,
+      midWork: null,
+      completion: null,
+      completionIsRelativeRemainder: true,
+      materialsOwnership: 'homeowner',
+      deadline: 'Sunday',
+    };
+    const neuroTerms = applyExtractedDeal(neuroExtracted, 'Painting');
+    expect(neuroTerms.milestones.find(m => m.id === 'on-completion')?.amount).toBe(1400);
+    const neuroChecks = auditTerms(neuroTerms);
+    expect(neuroChecks.filter(c => c.passed)).toHaveLength(3);
+    expect(neuroChecks.find(c => c.id === 'math')?.note).toBe(
+      'remaining balance calculated from ₹1,500 − ₹100',
+    );
+    expect(canLock(neuroTerms)).toBe(true);
+
+    const stage0 = parseTranscript(
+      'Painting total 1500, advance 100, ₹1100, sorry, మిగతా amount 1500-లో remaining amount ఎంత ఉంటుందో అంత Sunday, material maadhi, phone 9105622888 228888 sorry',
+      'Painting',
+    );
+    expect(stage0.totalAmount).toBe(1500);
+    expect(stage0.milestones.find(m => m.id === 'advance')?.amount).toBe(100);
+    expect(stage0.milestones.find(m => m.id === 'on-completion')?.amount).toBe(1400);
+    expect(stage0.ownerPhone).toBe('9105228888');
+    const stage0Checks = auditTerms(stage0);
+    expect(stage0Checks.filter(c => c.passed)).toHaveLength(3);
+    expect(stage0Checks.find(c => c.id === 'math')?.note).toBe(
+      'remaining balance calculated from ₹1,500 − ₹100',
+    );
+  });
+
+  it('2) Hindi relative remainder computes completion=15000 (3/3 passed)', () => {
+    const terms = parseTranscript(
+      'पूरा 20,000 है, 5,000 एडवांस अभी, बाकी पैसा Sunday को, पेंट मालिक लाएगा',
+      'Painting',
+    );
+    expect(terms.totalAmount).toBe(20000);
+    expect(terms.milestones.find(m => m.id === 'advance')?.amount).toBe(5000);
+    expect(terms.milestones.find(m => m.id === 'on-completion')?.amount).toBe(15000);
+    expect(terms.materialOwner).toBe('Homeowner');
+    const checks = auditTerms(terms);
+    expect(checks.filter(c => c.passed)).toHaveLength(3);
+    expect(checks.find(c => c.id === 'math')?.note).toBe(
+      'remaining balance calculated from ₹20,000 − ₹5,000',
+    );
+  });
+
+  it('3) Hinglish relative remainder computes completion=17000 (3/3 passed)', () => {
+    const terms = parseTranscript(
+      'Total 22,000, 5,000 advance abhi, bacha hua amount Sunday ko, material contractor layega',
+      'Painting',
+    );
+    expect(terms.totalAmount).toBe(22000);
+    expect(terms.milestones.find(m => m.id === 'advance')?.amount).toBe(5000);
+    expect(terms.milestones.find(m => m.id === 'on-completion')?.amount).toBe(17000);
+    expect(terms.materialOwner).toBe('Contractor');
+    const checks = auditTerms(terms);
+    expect(checks.filter(c => c.passed)).toHaveLength(3);
+    expect(checks.find(c => c.id === 'math')?.note).toBe(
+      'remaining balance calculated from ₹22,000 − ₹5,000',
+    );
+  });
+
+  it('4) English relative remainder computes completion=17000 (3/3 passed)', () => {
+    const terms = parseTranscript(
+      '2BHK painting 22,000 total, 5,000 advance now, remaining amount on Sunday, owner buys paint',
+      'Painting',
+    );
+    expect(terms.totalAmount).toBe(22000);
+    expect(terms.milestones.find(m => m.id === 'advance')?.amount).toBe(5000);
+    expect(terms.milestones.find(m => m.id === 'on-completion')?.amount).toBe(17000);
+    expect(terms.materialOwner).toBe('Homeowner');
+    const checks = auditTerms(terms);
+    expect(checks.filter(c => c.passed)).toHaveLength(3);
+    expect(checks.find(c => c.id === 'math')?.note).toBe(
+      'remaining balance calculated from ₹22,000 − ₹5,000',
+    );
+  });
+
+  it('5) Explicit bad math still fails loudly in both Neuro-Symbolic and Stage 0 (5000 + 10000 !== 20000)', () => {
+    const sanitized = sanitizeExtractedDeal({
+      detectedLanguage: 'en-IN',
+      trade: 'painting',
+      workScope: 'Painting',
+      contractorName: null,
+      ownerPhone: null,
+      total: 20000,
+      advance: 5000,
+      midWork: null,
+      completion: 10000,
+      completionIsRelativeRemainder: true, // must be forced false when explicit completion is present
+      materialsOwnership: 'homeowner',
+      deadline: 'Sunday',
+    });
+    expect(sanitized?.completion).toBe(10000);
+    expect(sanitized?.completionIsRelativeRemainder).toBe(false);
+
+    const neuroTerms = applyExtractedDeal(sanitized!, 'Painting');
+    expect(neuroTerms.milestones.find(m => m.id === 'on-completion')?.amount).toBe(10000);
+    expect(auditTerms(neuroTerms).find(c => c.id === 'math')?.passed).toBe(false);
+    expect(canLock(neuroTerms)).toBe(false);
+
+    const stage0 = parseTranscript(
+      'Total 20,000, 5,000 advance, 10,000 balance, owner buys paint, Sunday',
+      'Painting',
+    );
+    expect(stage0.milestones.find(m => m.id === 'on-completion')?.amount).toBe(10000);
+    expect(auditTerms(stage0).find(c => c.id === 'math')?.passed).toBe(false);
+    expect(canLock(stage0)).toBe(false);
   });
 });

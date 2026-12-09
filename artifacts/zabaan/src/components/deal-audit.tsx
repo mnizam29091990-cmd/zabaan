@@ -16,7 +16,7 @@ export function DealAudit() {
  const processingVoice = voiceStatus === 'transcribing' || voiceStatus === 'auditing';
  const voiceStatusLabel = voiceStatus === 'transcribing' ? 'Transcribing...' : voiceStatus === 'auditing' ? 'Auditing...' : 'Listening...';
  if (!terms) return null;
- if (isMicCheck(terms)) return <main className="px-6 pb-4 pt-5">
+ if (isMicCheck(terms)) return <main className="px-6 pt-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 110px)' }}>
   <Button variant="ghost" size="sm" className="-ml-3 mb-5 text-muted-foreground" onClick={newDeal}><ArrowLeft />Back to recording</Button>
   <section role="status" className="rounded-lg border border-primary/20 bg-accent p-4">
    <h1 className="flex items-center gap-2 text-base font-bold text-primary"><Mic className="size-5" />Mic is working!</h1>
@@ -28,7 +28,7 @@ export function DealAudit() {
   <Button variant="link" className="mt-3 h-auto w-full whitespace-normal text-[10px]" onClick={() => setFallback(true)}>Test Live Parser with Custom Text</Button>
  </main>;
  const checks = auditTerms(terms); const ready = canLock(terms); const failures = checks.filter(c => !c.passed);
- return <main className="px-6 pb-4 pt-5">
+ return <main className="px-6 pt-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 110px)' }}>
   <Button variant="ghost" size="sm" className="-ml-3 mb-5 text-muted-foreground" onClick={newDeal}><ArrowLeft /> Back to recording</Button>
   <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[1.5px] text-primary"><ShieldCheck className="size-3.5" /> Step 02 · Check the promise</div>
   <h1 className="mt-3 text-[28px] font-extrabold">{ready ? 'Every detail. Agreed.' : 'Good words. Clear terms.'}</h1>
@@ -39,7 +39,7 @@ export function DealAudit() {
   <Button variant="outline" className="mt-4 h-10 w-full bg-card text-xs" disabled={processingVoice} onClick={recording ? stopRecording : startRecording}><Mic />{processingVoice ? voiceStatusLabel : recording ? 'Stop & Check Detail' : ready ? 'Speak a Correction' : 'Speak Missing Detail'}</Button>
   {(recording || processingVoice) && <div className="mt-3 flex min-w-0 items-center gap-3"><VoiceWaveform active={recording || processingVoice} /><p className="min-w-0 break-words text-xs text-primary" aria-live="polite">{voiceStatusLabel} {liveTranscript}</p></div>}
   <section className="mt-6"><div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-bold">Deterministic Audit Checks</h2><span className={`text-[10px] font-semibold ${ready ? 'text-primary' : 'text-warning'}`}>{checks.filter(c => c.passed).length}/3 passed</span></div>
-   <div className="divide-y border-y">{checks.map(check => <div key={check.id} className="flex items-start gap-3 py-4">{check.passed ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-primary" /> : <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warning" />}<div className="min-w-0 flex-1"><h3 className="text-xs font-bold">{check.title}</h3><p className={`mt-1 text-[11px] leading-5 ${check.passed ? 'text-muted-foreground' : 'text-warning'} ${check.id === 'math' ? 'font-mono' : ''}`}>{check.detail}{check.passed && check.id === 'math' ? ' ✓' : ''}</p><AuditQuickEdits row={check.id} /></div></div>)}</div>
+   <div className="divide-y border-y">{checks.map(check => <div key={check.id} className="flex items-start gap-3 py-4">{check.passed ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-primary" /> : <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warning" />}<div className="min-w-0 flex-1"><h3 className="text-xs font-bold">{check.title}</h3><p className={`mt-1 text-[11px] leading-5 ${check.passed ? 'text-muted-foreground' : 'text-warning'} ${check.id === 'math' ? 'font-mono' : ''}`}>{check.detail}{check.passed && check.id === 'math' ? ' ✓' : ''}{check.note ? <span className="ml-1 font-sans text-[10px] text-muted-foreground">({check.note})</span> : null}</p><AuditQuickEdits row={check.id} /></div></div>)}</div>
   </section>
   {!ready ? <section className="mt-5 rounded-lg border border-warning/30 bg-warning-soft p-4">
    <h2 className="flex items-center gap-2 text-sm font-bold text-warning"><ShieldAlert className="size-5" />Loophole Caught <span className="ml-auto text-xs">{failures.length} hidden {failures.length > 1 ? 'gaps' : 'gap'}</span></h2>

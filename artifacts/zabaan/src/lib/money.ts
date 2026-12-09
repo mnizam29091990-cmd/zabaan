@@ -3,8 +3,14 @@ export interface MoneyMention { amount: number; kind: MoneyRole; label: string; 
 const clauseBreak = /[.!?।,;\n]+|(?<![\p{L}\p{M}])(?:sorry|no\s+wait|actually|नहीं\s+नहीं|nahi\s+nahi|का\s+मतलब|matlab|मतलब|కాదు\s+కాదు|kaadu\s+kaadu|ledhu\s+ledhu|kaadu)(?![\p{L}\p{M}])/iu;
 const total = 'total|final|full|deal|package|quote|estimate|rate|cost|budget|mottam|mottham|motham|poora|kul|hota|మొత్తం|టోటల్|ఫైనల్|कुल|पूरा|होता|फाइनल|टोटल';
 const advance = 'advance|token|booking|initial|upfront|first|ippudu|ipudu|mundu|abhi|ab|pehle|starting|అడ్వాన్స్|ఎడ్వాన్స్|ముందుగా|ముందు|ఇప్పుడు|एडवांस|अडवांस|अग्रिम|पहले|अभी|अब';
-const balance = 'balance|remaining|rest|after completion|on completion|after work|completion|later|work ayyaka|pani ayyaka|taruvatha|tarvata|kaam hone ke baad|kaam ke baad|baad mein|baad me|last|finish hone par|(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\\s+(?:pay|roju|ko)|బ్యాలెన్స్|మిగిలిన|పూర్తయ్యాక|అయ్యాక|తర్వాత|బాకీ|बाकी|काम होने के बाद|काम के बाद|बाद में|खत्म(?: होने पर)?|अंत|after';
+const balance = 'balance|remaining|rest|after completion|on completion|after work|completion|later|work ayyaka|pani ayyaka|taruvatha|tarvata|kaam hone ke baad|kaam ke baad|baad mein|baad me|last|finish hone par|(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\\s+(?:pay|roju|ko)|బ్యాలెన్స్|మిగిలిన|మిగతా|migatha|పూర్తయ్యాక|అయ్యాక|తర్వాత|బాకీ|baaki|बाकी|बचा\\s*हुआ|bacha\\s*hua|काम होने के बाद|काम के बाद|बाद में|खत्म(?: होने पर)?|अंत|after';
 const progress = 'after wiring|wiring ke baad|వైరింగ్\\s*(?:తర్వాత|అయ్యాక)|वायरिंग\\s*के\\s*बाद|పుట్టీ\\s*తర్వాత|after putty|halfway|aadha kaam|आधा काम|madhyalo|మధ్యలో|second coat|after primer|बीच में|at\\s+50%|50%\\s*(?:work|done|kaam|काम)';
+const remainderPhrasePattern = /(?<![\p{L}\p{M}])(?:మిగతా|migatha|బాకీ|baaki|बाकी|बचा\s*हुआ|bacha\s*hua|remaining|rest\s+of(?:\s+the)?|balance\s+amount|ఎంత\s*ఉంటుందో\s*అంత)(?![\p{L}\p{M}])/iu;
+const retractedToRemainderPattern = /^\s*(?:rupees?\s*)?[,،.!?।;\s-]*(?:sorry|no\s+wait|actually|नहीं(?:\s+नहीं)?|nahi(?:\s+nahi)?|కాదు(?:\s+కాదు)?|kaadu(?:\s+kaadu)?|ledhu(?:\s+ledhu)?)[,،.!?।;\s-]*(?:మిగతా|migatha|బాకీ|baaki|बाकी|बचा\s*हुआ|bacha\s*hua|remaining|rest\s+of(?:\s+the)?|balance\s+amount|ఎంత\s*ఉంటుందో\s*అంత)(?![\p{L}\p{M}])/iu;
+
+export function hasRelativeRemainderCue(text: string): boolean {
+ return remainderPhrasePattern.test(text);
+}
 const cues = new RegExp(`(?<![\\p{L}\\p{M}])(?:${total}|${advance}|after completion|on completion|after work|${progress}|${balance})(?![\\p{L}\\p{M}])`, 'gu');
 const isTotal = new RegExp(`^(?:${total})$`);
 const isAdvance = new RegExp(`^(?:${advance})$`);
@@ -20,9 +26,11 @@ export function moneyMentions(text: string): MoneyMention[] {
    const prefix = text.slice(Math.max(0, m.index! - 25), m.index);
    const suffix = text.slice(end, Math.min(text.length, end + 20));
    const directlyCued = Array.from(prefix.matchAll(cues)).some(cue => prefix.length - cue.index! - cue[0].length <= 2);
-   const suffixCued = /^\s*(?:rupees?\b|रुपये|रुपए|होता|hota\b|cost\b|total\b|final\b|में(?![\p{L}\p{M}]))/u.test(suffix);
+   const suffixCued = /^[\s-]*(?:rupees?\b|रुपये|रुपए|होता|hota\b|cost\b|total\b|final\b|में(?![\p{L}\p{M}])|లో(?![\p{L}\p{M}]))/u.test(suffix);
    if (!directlyCued && !suffixCued && !/(?:price|rupees|rs|inr|₹)\s*$/.test(prefix)) return false;
   }
+  // Discard a balance number immediately retracted with "sorry / nahi / kaadu" + remainder phrase.
+  if (retractedToRemainderPattern.test(text.slice(end, Math.min(text.length, end + 60)))) return false;
   return !nonPriceUnit.test(text.slice(end)) && !/^\s*[/-]\s*\d/.test(text.slice(end));
  });
  let prevConsumedSuffix = false;
@@ -39,8 +47,8 @@ export function moneyMentions(text: string): MoneyMention[] {
   const useSuffix = Boolean(suffix && suffixDistance < prefixDistance);
   const cue = useSuffix ? suffix?.[0] : prefix?.[0];
   let kind: MoneyRole = 'unknown'; let label = '';
-  // "2000 में अब 1000" / "out of 2000" refers to the total pool, not an advance payment.
-  if (/^\s*(?:rupees?\s*)?(?:में|मे|mein|me|lo|లో|out\s+of)(?![\p{L}\p{M}])/u.test(after)) {
+  // "2000 में अब 1000" / "1500-లో remaining" / "out of 2000" refers to the total pool, not an advance payment.
+  if (/^[\s-]*(?:rupees?\s*)?(?:में|मे|mein|me|lo|లో|out\s+of)(?![\p{L}\p{M}])/u.test(after)) {
    kind = 'total';
    prevConsumedSuffix = false;
   } else if (cue) {

@@ -1,8 +1,9 @@
 import type { DealTerms, MaterialOwner, Milestone, Trade } from '@/types/deal';
 import { demoScenarios } from '@/data/demoScenarios';
 import { normalizeSpeech } from '@/lib/spoken-numbers';
-import { moneyMentions } from '@/lib/money';
+import { moneyMentions, hasRelativeRemainderCue } from '@/lib/money';
 import { normalizeNativeScript } from '@/lib/native-script';
+import { markCalculatedRemainder } from '@/lib/rulesEngine';
 export { normalizeSpeech } from '@/lib/spoken-numbers';
 // Parse-only provenance: inferred values may be recalculated; explicit values never are.
 // This is deliberately not serialized into the immutable agreement/hash or localStorage.
@@ -28,7 +29,7 @@ function owner(text: string): MaterialOwner | null {
  const negatedOwner = /(?<![\p{L}\p{M}])(?:(?:home\s*)?owner\s+(?:नहीं|नही|nahi|nahin|doesn'?t|don'?t|won'?t|kaadu|kadu|ivvaru|theeyaru|కాదు|ఇవ్వరు|తీయరు)|not\s+(?:the\s+)?(?:home\s*)?owner|(?:maalik|malik|मकान\s*मालिक|घर\s*का\s*मालिक|ఇంటి\s*యజమాని)\s+(?:नहीं|नही|nahi|nahin|kaadu|kadu|కాదు))(?![\p{L}\p{M}])/iu;
  const negatedContractor = /(?<![\p{L}\p{M}])(?:(?:contractor|thekedar|ठेकेदार)\s+(?:नहीं|नही|nahi|nahin|kaadu|kadu|కాదు)|(?:main|मैं)\s+(?:नहीं|नही|nahi|nahin)\s+(?:लाऊंगा|लाऊँगा|लाउंगा|launga|dunga)|(?:nenu|నేను)\s+(?:thenu|తేను|ivvanu|ఇవ్వను)|labou?r\s+only|only\s+labou?r|sirf\s+labou?r|sirf\s+mazdoori|सिर्फ\s+मजदूरी|सिर्फ\s+मज़दूरी|सिर्फ\s+लेबर|केवल\s+मजदूरी|केवल\s+मज़दूरी|coolie\s+matrame|కూలీ\s+మాత్రమే|నేను\s+ఓన్లీ\s+లేబర్|ఓన్లీ\s+లేబర్|లేబర్\s+మాత్రమే|bina\s+saa?maa?n|बिना\s+सामान|without\s+materials?)(?![\p{L}\p{M}])/iu;
  const contractorPositive = /(?<![\p{L}\p{M}])(?:needhe|meedhe|నీదే|నేనే\s*భరిస్తాను|గారు\s*భరిస్తారు|నేనే\s*తెస్తాను|నేనే\s*తెస్తా|nene\s+thestha|మెటీరియల్\s*నాదే|విత్\s*మెటీరియల్|మెటీరియల్\s*తో(?:\s*కలిపి)?|with\s+materials?|including\s+materials?|materials?\s+included|included\s+materials?|मटेरियल\s*के\s*साथ|सामान\s*सहित|मटेरियल\s*सहित|सामग्री\s*सहित|material\s+ke\s+saath|own\s+materials?|मैं\s*ला\s*लेता|मैं\s*लाऊंगा|मैं\s*लाऊँगा|मेरे\s*side\s*से|mere\s+side\s+se|naa\s+side|నా\s*side|market\s*(?:se|से)|contractor|thekedar|ठेकेदार|mistri|मिस्त्री|మేస్త్రి|electrician|painter|plumber|कारीगर|karigar|तुम्हारा|tumhara)(?![\p{L}\p{M}])/iu;
- const homeownerPositive = /(?<![\p{L}\p{M}])(?:maadhi|maade|memu|nenu\s+isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే\s*తెచ్చుకోండి|మీరు\s*తెచ్చుకోండి|మీరు|మీరే|meeru|mee\s+side|ఇంటి\s*యజమాని|we\s+(?:provide|supply|buy)\s+materials?|(?:हम|hum)\s+(?:सामान|मटेरियल|पेंट|सामग्री)\s+(?:देंगे|denge)|(?:सामान|मटेरियल|पेंट|सामग्री|wires?\s+aur\s+lights?)\s+(?:हम|hum)\s+(?:देंगे|denge)|aapke\s+side|आपके\s*side\s*से|aap\s+laoge|मटेरियल\s*आपका|(?:paint|materials?)\s+mera|mera\s+(?:paint|materials?)|(?:पेंट|सामान|मटेरियल)\s+मेरा|homeowner|home\s+owner|owner|maalik|malik|customer|मकान\s*मालिक|घर\s*का\s*मालिक|घर\s*के\s*मालिक)(?![\p{L}\p{M}])/iu;
+ const homeownerPositive = /(?<![\p{L}\p{M}])(?:maadhi|maade|memu|nenu\s+isthanu|మాది|మాదే|మాదె|మేము|మీది|మీదే|మీరే\s*తెచ్చుకోండి|మీరు\s*తెచ్చుకోండి|మీరు|మీరే|meeru|mee\s+side|ఇంటి\s*యజమాని|we\s+(?:provide|supply|buy)\s+materials?|(?:हम|hum)\s+(?:सामान|मटेरियल|पेंट|सामग्री)\s+(?:देंगे|denge)|(?:सामान|मटेरियल|पेंट|सामग्री|wires?\s+aur\s+lights?)\s+(?:हम|hum)\s+(?:देंगे|denge)|aapke\s+side|आपके\s*side\s*से|aap\s+laoge|मटेरियल\s*आपका|(?:paint|materials?)\s+mera|mera\s+(?:paint|materials?)|(?:पेंट|सामान|मटेरियल)\s+मेरा|homeowner|home\s+owner|owner|maalik|malik|customer|मकान\s*मालिक|घर\s*का\s*मालिक|घर\s*के\s*मालिक|मालिक)(?![\p{L}\p{M}])/iu;
  const splitPositive = /(?<![\p{L}\p{M}])(?:split|share|both|दोनों|ఇద్దరం)(?![\p{L}\p{M}])/iu;
 
  let resolved: MaterialOwner | null = null;
@@ -103,25 +104,42 @@ function deadline(text: string): string {
  if (/^itva+r$|^itwa+r$/i.test(match[0])) return 'Sunday';
  return match[0].replace(/^by |^before |^finish by |^deadline /, '').replace(/\b[a-z]/g, c => c.toUpperCase());
 }
-function extractOwnerPhoneMatch(transcript: string): { raw: string; digits: string } | undefined {
+function extractOwnerPhoneMatch(transcript: string): { raw: string; digits: string; tailRaw?: string } | undefined {
+ const applyTailCorrection = (baseDigits: string, rawMatch: string, matchEnd: number) => {
+  const after = transcript.slice(matchEnd, Math.min(transcript.length, matchEnd + 80));
+  const tailMatch = after.match(/(?<!\d)(\d{4,8})\s*,?\s*(?:sorry|no\s+wait|కాదు|नहीं)/iu)
+   ?? after.match(/(?:sorry|no\s+wait|కాదు|नहीं)\s*,?\s*(\d{4,8})(?!\d)/iu);
+  if (tailMatch?.[1]) {
+   const tail = tailMatch[1];
+   return {
+    raw: rawMatch,
+    digits: `${baseDigits.slice(0, 10 - tail.length)}${tail}`,
+    tailRaw: tailMatch[0],
+   };
+  }
+  return { raw: rawMatch, digits: baseDigits };
+ };
  const cued = transcript.match(/(?:owner|customer|homeowner|client|whatsapp|phone|mobile|number|no\.?|contact|నెంబర్|నంబర్|ఫోన్|नंबर|मोबाइल|फोन)[\s:,-]*(?:\+?91[\s-]?)?0?(\d(?:[\s-]?\d){9})(?!\d)/iu);
- if (cued?.[1]) {
+ if (cued?.[1] && cued.index !== undefined) {
   const digits = cued[1].replace(/\D/g, '');
-  if (digits.length === 10) return { raw: cued[1], digits };
+  if (digits.length === 10) return applyTailCorrection(digits, cued[1], cued.index + cued[0].length);
  }
  const prefixed = transcript.match(/(?<!\d)\+91[\s-]?([6-9]\d{4}[\s-]?\d{5})(?!\d)/u);
- if (prefixed?.[1]) {
+ if (prefixed?.[1] && prefixed.index !== undefined) {
   const digits = prefixed[1].replace(/\D/g, '');
-  if (digits.length === 10) return { raw: prefixed[0], digits };
+  if (digits.length === 10) return applyTailCorrection(digits, prefixed[0], prefixed.index + prefixed[0].length);
  }
  const standalone = transcript.match(/(?<!\d)([6-9]\d{9})(?!\d)/u);
- if (standalone?.[1]) return { raw: standalone[1], digits: standalone[1] };
+ if (standalone?.[1] && standalone.index !== undefined) {
+  return applyTailCorrection(standalone[1], standalone[1], standalone.index + standalone[0].length);
+ }
  return undefined;
 }
 export function parseTranscript(transcript: string, trade: Trade, previous?: DealTerms): DealTerms {
  const canonical = normalizeNativeScript(transcript);
  const ownerPhoneMatch = extractOwnerPhoneMatch(canonical);
- const canonicalForMoney = ownerPhoneMatch ? canonical.replace(ownerPhoneMatch.raw, ' ') : canonical;
+ let canonicalForMoney = ownerPhoneMatch ? canonical.replace(ownerPhoneMatch.raw, ' ') : canonical;
+ if (ownerPhoneMatch?.tailRaw) canonicalForMoney = canonicalForMoney.replace(ownerPhoneMatch.tailRaw, ' ');
  // Keep a currency context marker for ambiguous values that also look like years.
  const text = normalizeSpeech(canonicalForMoney.replace(/₹|\brs\.?(?=\s|\d)|\binr\b/gi, ' rupees '));
  const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: canonical.split(/[.!?।]/)[0]?.trim() ?? canonical, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
@@ -202,7 +220,17 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
   if ((!terms.totalAmount || source.inferredTotal) && advance && balance) {
    terms.totalAmount = Math.round(sum * 100) / 100; source.inferredTotal = true;
   }
-  if (!balance && terms.totalAmount > sum) infer('on-completion', 'On completion', terms.totalAmount - sum);
+  if (!balance && terms.totalAmount > sum) {
+   const computedCompletion = Math.round((terms.totalAmount - sum) * 100) / 100;
+   infer('on-completion', 'On completion', computedCompletion);
+   if (advance && hasRelativeRemainderCue(text)) {
+    markCalculatedRemainder(terms, {
+     total: terms.totalAmount,
+     deducted: Math.round(sum * 100) / 100,
+     completion: computedCompletion,
+    });
+   }
+  }
   terms.milestones.sort((a, b) => a.id === 'advance' ? -1 : b.id === 'advance' ? 1 : a.id === 'on-completion' ? 1 : b.id === 'on-completion' ? -1 : 0);
  }
  if (!previous && !name && !scenario && terms.totalAmount > 0 && !/painting|putai|plumbing|wiring|electrical|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री/i.test(terms.scope)) terms.scope = `${terms.trade} Work`;
