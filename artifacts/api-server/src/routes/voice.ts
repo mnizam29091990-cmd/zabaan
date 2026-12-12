@@ -93,11 +93,11 @@ router.post("/tts", async (req: Request, res: Response) => {
 
 router.post("/extract-deal", async (req: Request, res: Response) => {
   const body = req.body as
-    | { transcript?: unknown; language_code?: unknown; previousDeal?: unknown }
+    | { transcript?: unknown; language_code?: unknown; existingDeal?: unknown; previousDeal?: unknown }
     | undefined;
   const transcript = typeof body?.transcript === "string" ? body.transcript.trim() : "";
   if (!transcript) {
-    res.json({ fallback: true });
+    res.json({ fallback: true, extractionEngine: "stage0-fallback" });
     return;
   }
 
@@ -105,12 +105,12 @@ router.post("/extract-deal", async (req: Request, res: Response) => {
     const result = await extractDealFromTranscript({
       transcript,
       language_code: typeof body?.language_code === "string" ? body.language_code : undefined,
-      previousDeal: body?.previousDeal,
+      existingDeal: body?.existingDeal ?? body?.previousDeal,
     });
     res.json(result);
   } catch {
     logger.warn("Semantic deal extraction failed; falling back to Stage 0 parser");
-    res.json({ fallback: true });
+    res.json({ fallback: true, extractionEngine: "stage0-fallback" });
   }
 });
 

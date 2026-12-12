@@ -23,6 +23,7 @@ import {
   NO_SPEECH_MESSAGE,
   pickRecorderMimeType,
   transcribeRecording,
+  type ExtractionEngine,
   type VoiceProviderName,
 } from '@/lib/voiceClient';
 import {
@@ -99,6 +100,7 @@ interface ZabaanState {
   recording: boolean;
   voiceStatus: VoiceStatus;
   voiceProvider: VoiceProviderName;
+  extractionEngine: ExtractionEngine | null;
   cloudSttAvailable: boolean;
   speechAvailable: boolean;
   fallback: boolean;
@@ -149,6 +151,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   const [recording, setRecording] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
   const [voiceProvider, setVoiceProvider] = useState<VoiceProviderName>('webspeech');
+  const [extractionEngine, setExtractionEngine] = useState<ExtractionEngine | null>(null);
   const [cloudSttAvailable, setCloudSttAvailable] = useState(false);
   const [speechAvailable, setSpeechAvailable] = useState(false);
   const [fallback, setFallback] = useState(false);
@@ -161,6 +164,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   const recognition = useRef<Recognition | null>(null);
   const latestSpeech = useRef('');
   const lockInFlight = useRef(false);
+  const extractionInFlightRef = useRef(false);
   const commitText = useRef<(text: string, overrideLanguage?: Language) => void>(() => {});
   const draftRef = useRef<DealTerms | null>(null);
   const transcriptRef = useRef('');
@@ -422,49 +426,84 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     signal?: AbortSignal,
   ) {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed || extractionInFlightRef.current) return;
+    extractionInFlightRef.current = true;
     cancelDemoPreview();
-    const draft = draftRef.current;
-    const previous = draft && !isMicCheck(draft) ? draft : undefined;
-    const previousDeal = previous ? dealTermsToPreviousPayload(previous, language) : undefined;
 
-    const extraction = await extractDealWithCloud(
-      {
-        transcript: trimmed,
-        language_code: languageCodeHint,
-        previousDeal,
-      },
-      signal,
-    );
+    try {
+      const draft = draftRef.current;
+      const previous = draft && !isMicCheck(draft) ? draft : undefined;
+      const existingDeal = previous ? dealTermsToPreviousPayload(previous, language) : undefined;
 
-    if (signal?.aborted) return;
+      const extraction = await extractDealWithCloud(
+        {
+          transcript: trimmed,
+          language_code: languageCodeHint,
+          existingDeal,
+          previousDeal: existingDeal,
+        },
+        signal,
+      );
 
-    if (!extraction.fallback) {
-      if (
-        !previous &&
-        (extraction.deal.total === null || extraction.deal.total <= 0) &&
-        !extraction.deal.workScope.trim()
-      ) {
-        setError(EMPTY_DEAL_MESSAGE);
-        toast.error(EMPTY_DEAL_MESSAGE);
+      if (signal?.aborted) return;
+
+      if (!extraction.fallback) {
+        setExtractionEngine(extraction.extractionEngine);
+
+        if (!previous && extraction.deal.utteranceIntent === 'mic_check') {
+          const micTerms: DealTerms = {
+            homeownerName: 'Homeowner',
+            contractorName: 'Local Contractor',
+            trade,
+            scope: trimmed,
+            totalAmount: 0,
+            materialOwner: null,
+            deadline: '',
+            milestones: [],
+          };
+          setDraft(micTerms);
+          transcriptRef.current = trimmed;
+          setTranscript(trimmed);
+          setEnglish(englishSummary(micTerms));
+          setFallback(false);
+          setError('');
+          setDemo(null);
+          return;
+        }
+
+        if (
+          !previous &&
+          (extraction.deal.utteranceIntent === 'non_deal_noise' ||
+            ((extraction.deal.total === null || extraction.deal.total <= 0) &&
+              !extraction.deal.workScope.trim()))
+        ) {
+          setError(EMPTY_DEAL_MESSAGE);
+          toast.error(EMPTY_DEAL_MESSAGE);
+          return;
+        }
+
+        const detectedLanguage =
+          languageFromDetectedCode(extraction.deal.detectedLanguage) ??
+          overrideLanguage ??
+          (/\p{Script=Devanagari}/u.test(trimmed)
+            ? 'hinglish'
+            : /\p{Script=Telugu}/u.test(trimmed)
+              ? 'tenglish'
+              : undefined);
+        const next = applyExtractedDeal(extraction.deal, trade, previous);
+        const voiceLockRequested =
+          extraction.deal.voiceLockRequested === true ||
+          extraction.deal.utteranceIntent === 'lock_command' ||
+          detectVoiceLockCommand(trimmed);
+        applyParsedTerms(trimmed, next, previous, detectedLanguage, voiceLockRequested);
         return;
       }
-      const detectedLanguage =
-        languageFromDetectedCode(extraction.deal.detectedLanguage) ??
-        overrideLanguage ??
-        (/\p{Script=Devanagari}/u.test(trimmed)
-          ? 'hinglish'
-          : /\p{Script=Telugu}/u.test(trimmed)
-            ? 'tenglish'
-            : undefined);
-      const next = applyExtractedDeal(extraction.deal, trade, previous);
-      const voiceLockRequested =
-        extraction.deal.voiceLockRequested === true || detectVoiceLockCommand(trimmed);
-      applyParsedTerms(trimmed, next, previous, detectedLanguage, voiceLockRequested);
-      return;
-    }
 
-    processTextStage0(trimmed, overrideLanguage);
+      setExtractionEngine('stage0-fallback');
+      processTextStage0(trimmed, overrideLanguage);
+    } finally {
+      extractionInFlightRef.current = false;
+    }
   }
 
   function processText(text: string, overrideLanguage?: Language) {
@@ -918,6 +957,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
         recording,
         voiceStatus,
         voiceProvider,
+        extractionEngine,
         cloudSttAvailable,
         speechAvailable,
         fallback,

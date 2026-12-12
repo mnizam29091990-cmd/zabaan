@@ -21,7 +21,15 @@ export type ExtractedTrade =
   | 'delivery'
   | 'other';
 
+export type UtteranceIntent =
+  | 'new_deal'
+  | 'correction'
+  | 'lock_command'
+  | 'mic_check'
+  | 'non_deal_noise';
+
 export interface ExtractedDeal {
+  utteranceIntent?: UtteranceIntent;
   detectedLanguage: ExtractedLanguageCode;
   trade: ExtractedTrade;
   workScope: string;
@@ -162,33 +170,48 @@ export function applyExtractedDeal(
       ? extracted.materialsNotApplicable !== false
       : extracted.materialsNotApplicable === true && SERVICE_ONLY_TRADES.has(mappedTrade)) ||
     (materialOwner === null && Boolean(previous?.materialsNotApplicable) && SERVICE_ONLY_TRADES.has(mappedTrade));
-  const deadline = extracted.deadline?.trim() || previous?.deadline || '';
+  const rawDeadline = extracted.deadline?.trim() ?? '';
+  const sanitizedDeadline = /^on\s+completion$/iu.test(rawDeadline) ? '' : rawDeadline;
+  const deadline = sanitizedDeadline || previous?.deadline || '';
 
   const hasExtractedMilestones =
-    extracted.advance !== null || extracted.midWork !== null || extracted.completion !== null;
+    extracted.advance !== null ||
+    extracted.midWork !== null ||
+    extracted.completion !== null ||
+    extracted.completionIsRelativeRemainder === true;
 
   let milestones: Milestone[];
   let remainderNote: { total: number; deducted: number; completion: number } | undefined;
 
   if (hasExtractedMilestones) {
+    const prevAdvance = previous?.milestones.find(m => m.id === 'advance')?.amount ?? null;
+    const prevMidWork = previous?.milestones.find(m => m.id !== 'advance' && m.id !== 'on-completion')?.amount ?? null;
+    const prevCompletion = previous?.milestones.find(m => m.id === 'on-completion')?.amount ?? null;
+
+    const effectiveAdvance = extracted.advance ?? (previous ? prevAdvance : null);
+    const effectiveMidWork = extracted.midWork ?? (previous ? prevMidWork : null);
+    const effectiveCompletion = extracted.completionIsRelativeRemainder
+      ? null
+      : (extracted.completion ?? (previous ? prevCompletion : null));
+
     milestones = [];
-    if (extracted.advance !== null && extracted.advance > 0) {
-      milestones.push({ id: 'advance', label: 'Advance', amount: extracted.advance, status: 'Pending' });
+    if (effectiveAdvance !== null && effectiveAdvance > 0) {
+      milestones.push({ id: 'advance', label: 'Advance', amount: effectiveAdvance, status: 'Pending' });
     }
-    if (extracted.midWork !== null && extracted.midWork > 0) {
-      milestones.push({ id: 'mid-work', label: 'Mid-work', amount: extracted.midWork, status: 'Pending' });
+    if (effectiveMidWork !== null && effectiveMidWork > 0) {
+      milestones.push({ id: 'mid-work', label: 'Mid-work', amount: effectiveMidWork, status: 'Pending' });
     }
-    if (extracted.completion !== null && extracted.completion > 0) {
-      milestones.push({ id: 'on-completion', label: 'On completion', amount: extracted.completion, status: 'Pending' });
+    if (effectiveCompletion !== null && effectiveCompletion > 0) {
+      milestones.push({ id: 'on-completion', label: 'On completion', amount: effectiveCompletion, status: 'Pending' });
     } else if (
-      extracted.completion === null &&
+      effectiveCompletion === null &&
       extracted.completionIsRelativeRemainder === true &&
       totalAmount > 0 &&
-      extracted.advance !== null &&
-      extracted.advance >= 0 &&
-      extracted.advance < totalAmount
+      effectiveAdvance !== null &&
+      effectiveAdvance >= 0 &&
+      effectiveAdvance < totalAmount
     ) {
-      const deducted = Math.round((extracted.advance + (extracted.midWork ?? 0)) * 100) / 100;
+      const deducted = Math.round((effectiveAdvance + (effectiveMidWork ?? 0)) * 100) / 100;
       if (deducted < totalAmount) {
         const computedCompletion = Math.round((totalAmount - deducted) * 100) / 100;
         milestones.push({
@@ -204,7 +227,16 @@ export function applyExtractedDeal(
     // Deterministic single-payment deal (zero advance, no mid-work, no explicit conflicting split)
     milestones = [{ id: 'on-completion', label: 'On completion', amount: totalAmount, status: 'Pending' }];
   } else if (previous) {
-    milestones = previous.milestones.map(m => ({ ...m }));
+    if (
+      extracted.total !== null &&
+      extracted.total !== previous.totalAmount &&
+      previous.milestones.length === 1 &&
+      previous.milestones[0]?.id === 'on-completion'
+    ) {
+      milestones = [{ ...previous.milestones[0], amount: totalAmount }];
+    } else {
+      milestones = previous.milestones.map(m => ({ ...m }));
+    }
   } else {
     milestones = [];
   }

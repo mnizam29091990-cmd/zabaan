@@ -268,7 +268,7 @@ export function parseDeadlineTemporal(
   if (/(?<![\p{L}\p{M}])(?:tomorrow|repu|రేపు|kal|कल)(?![\p{L}\p{M}])/iu.test(trimmed)) {
     return { relativeDays: 1, targetWeekday: null, weekOffset: null, explicitMonthDay: null, time24 };
   }
-  if (/(?<![\p{L}\p{M}])(?:today|eroju|ee\s+roju|ఈరోజు|ఈ\s+రోజు|aaj|आज)(?![\p{L}\p{M}])/iu.test(trimmed)) {
+  if (/(?<![\p{L}\p{M}])(?:today|eroju|ee\s+roju|ఈరోజు|ఈ\s+రోజు|aaj|आज|on\s+arrival|on\s+delivery|on\s+drop|same\s+day)(?![\p{L}\p{M}])/iu.test(trimmed)) {
     return { relativeDays: 0, targetWeekday: null, weekOffset: null, explicitMonthDay: null, time24 };
   }
 

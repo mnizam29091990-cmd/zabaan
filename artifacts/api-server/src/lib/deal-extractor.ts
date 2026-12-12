@@ -28,7 +28,15 @@ export interface DeadlineTemporal {
   time24: string | null;
 }
 
+export type UtteranceIntent =
+  | "new_deal"
+  | "correction"
+  | "lock_command"
+  | "mic_check"
+  | "non_deal_noise";
+
 export interface ExtractedDeal {
+  utteranceIntent: UtteranceIntent;
   detectedLanguage: ExtractedLanguageCode;
   trade: ExtractedTrade;
   workScope: string;
@@ -47,52 +55,50 @@ export interface ExtractedDeal {
 }
 
 export type ExtractDealResult =
-  | { fallback: true }
-  | { fallback: false; deal: ExtractedDeal };
+  | { fallback: true; extractionEngine: "stage0-fallback" }
+  | { fallback: false; extractionEngine: "sarvam-105b"; deal: ExtractedDeal };
 
 export const SARVAM_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions";
 export const SARVAM_EXTRACTOR_MODEL = "sarvam-105b-conversations";
-export const EXTRACT_TIMEOUT_MS = 8_000;
+export const EXTRACT_TIMEOUT_MS = 7_000;
 
-const SYSTEM_PROMPT = `You extract structured informal service/construction agreement fields from messy, code-mixed Indian speech (Telugu, Tenglish, Hindi, Hinglish, Tamil, Kannada, Marathi, English).
+const SYSTEM_PROMPT = `You extract structured informal service/construction agreement fields from messy, code-mixed Indian speech (English, Hindi, Telugu, Hinglish, Tenglish, Tamil, Kannada, Marathi).
 
 Rules:
-1. Open-trade classification & concise scope:
-   - Classify "trade" into one of: "painting", "plumbing", "electrical", "carpentry", "ac_repair", "civil", "auto_cab", "domestic_help", "tailoring", "catering", "delivery", "other".
-   - NEVER fall back "workScope" to "Painting Work" when another trade is spoken. Extract a concise 2-6 word scope stripping greetings, prices, and fillers (e.g., "AC gas refill", "Auto to Electronic City", "Wardrobe repair", "2BHK Painting"). If the transcript is empty/noise with no job or deal, return workScope: "" and total: null.
-2. Handle mid-sentence self-corrections and repeated mentions using LATEST-WINS semantics:
-   - If the speaker says ₹25,000 then corrects to ₹22,000, total is 22000.
-   - If the speaker repeats ₹1,000 advance three times, advance is 1000, NOT 3000.
-3. Trade-aware materials ownership:
-   - Handle negated and first-person materials ownership accurately:
-     * "owner नहीं लेगा, मैं ले लूँगा मेरे तरफ से" / "owner kaadu, paint nene thestha" -> "contractor".
-     * "owner buys" / "labour only" / "sirf mazdoori" / "coolie matrame" / "saman maalik layega" -> "homeowner".
-   - CRITICAL GUARDRAIL: For physical-material trades (painting, plumbing, electrical, carpentry, ac_repair, civil, tailoring, catering, other), if materials/parts ownership is NOT explicitly mentioned anywhere in the transcript, return "materialsOwnership": null and "materialsNotApplicable": false. NEVER guess or default it.
+1. Intent routing ("utteranceIntent"):
+   - "new_deal": speaker is stating a new job/service/fare agreement.
+   - "correction": follow-up utterance modifying or adding fields to an existingDeal.
+   - "lock_command": follow-up utterance primarily confirming/locking an existingDeal.
+   - "mic_check": speaker is testing the microphone ("hello testing", "check 1 2 3", "can you hear me").
+   - "non_deal_noise": filler/chatter with no job, service, or deal terms.
+2. Spoken numbers & open-trade scope:
+   - Convert spoken numbers in any Indian language to exact numeric rupees ("four fifty" -> 450, "eighteen hundred" -> 1800, "twenty two thousand" -> 22000, "बाईस हजार" -> 22000, "ఇరవై రెండు వేలు" -> 22000). NEVER confuse room counts, coats, or durations ("two BHK", "three coats", "five days") with rupee amounts.
+   - Classify "trade" into: "painting", "plumbing", "electrical", "carpentry", "ac_repair", "civil", "auto_cab", "domestic_help", "tailoring", "catering", "delivery", "other".
+   - NEVER default unknown trades to "Painting Work". Extract a concise 2-6 word "workScope" stripping greetings, prices, and fillers (e.g., "AC gas refill", "Auto to Electronic City", "Wardrobe repair"). For mic_check/non_deal_noise return workScope: "" and total: null.
+3. Self-corrections & repeated mentions (LATEST-WINS):
+   - "₹25,000 no wait ₹22,000" -> total: 22000. Repeating "₹1,000 advance" three times -> advance: 1000, NOT 3000.
+4. Trade-aware materials ownership:
+   - Negated/first-person: "owner नहीं लेगा, मैं ले लूँगा मेरे तरफ से" / "owner kaadu, paint nene thestha" -> "contractor"; "owner buys" / "labour only" / "sirf mazdoori" -> "homeowner".
+   - For physical-material trades (painting, plumbing, electrical, carpentry, ac_repair, civil, tailoring, catering, other): if materials are NOT mentioned, return "materialsOwnership": null and "materialsNotApplicable": false. NEVER guess.
    - ONLY for pure transport/service trades ("auto_cab", "delivery", "domestic_help") when materials are unmentioned, set "materialsOwnership": null and "materialsNotApplicable": true.
-4. CRITICAL GUARDRAIL: Explicit completion numbers vs. relative remainder:
-   - Do NOT invent or fix bad arithmetic. If the speaker states an explicit numeric completion/balance amount and does NOT retract it, extract that exact number in "completion" and set "completionIsRelativeRemainder": false (e.g., "total 20000, advance 5000, balance 10000" MUST return total: 20000, advance: 5000, completion: 10000, completionIsRelativeRemainder: false).
-   - If the speaker refers to the final payment as a relative remainder without stating an explicit number—OR retracts a misspoken balance number with "sorry" / "no wait" / "नहीं" / "కాదు" followed by a remainder phrase ("మిగతా amount", "migatha", "బాకీ", "baaki", "बाकी पैसा", "बचा हुआ", "bacha hua", "remaining amount", "balance amount", "rest of the amount", "ఎంత ఉంటుందో అంత")—DISCARD the retracted number completely (do NOT put it in "midWork" or "completion"), set "completion": null, and set "completionIsRelativeRemainder": true. Only set "midWork" when an explicit mid-stage milestone (like halfway, 50% work, after primer, after wiring, after putty) is stated.
-5. Phone number self-correction: If a speaker gives a 10-digit Indian mobile number and then corrects the ending digits with "sorry" (e.g., "9105622888 ... 228888 sorry"), replace the last N digits of the 10-digit number with the corrected digits (e.g., "9105228888") in "ownerPhone".
-6. Structured temporal extraction ("deadlineTemporal"):
-   - Always keep the spoken deadline text in "deadline" (e.g. "next week Tuesday", "Sunday", "tomorrow") alongside "deadlineTemporal".
-   - Do NOT calculate calendar dates or guess the current year—ONLY extract the structured fields in "deadlineTemporal" (or null if no deadline is mentioned):
-     * "relativeDays": integer or null (0 = today/aaj/eroju, 1 = tomorrow/kal/repu, 2 = day after/parson/ellundi, N = "in N days")
-     * "targetWeekday": 0|1|2|3|4|5|6 or null (0=Sunday ... 6=Saturday)
-     * "weekOffset": 0 | 1 | null (0 = upcoming/this week; 1 = explicitly "next week" / "వచ్చే వారం" / "अगले हफ्ते")
-     * "explicitMonthDay": "MM-DD" or null if an explicit date like "December 22" or "22 tarikh" is spoken
-     * "time24": "HH:mm" ONLY if a specific time is spoken ("evening 6 PM"/"సాయంత్రం 6"/"शाम 6 बजे" -> "18:00"); else null
-7. Hands-free lock command ("voiceLockRequested"):
-   - Set "voiceLockRequested": true ONLY when the speaker explicitly commands to lock/seal/finalize the deal:
-     * English: "lock it", "lock the deal", "confirm and lock", "seal it", "finalize"
-     * Hindi/Hinglish: "पक्का करो", "लॉक करो", "डील लॉक", "pakka karo", "lock karo", "confirm karo"
-     * Telugu/Tenglish: "లాక్ చెయ్యి", "ఖరారు చేయి", "lock cheyyi", "pakka cheyyi", "confirm cheyyi"
-   - Otherwise set "voiceLockRequested": false.
-8. If a previous deal JSON is provided for a follow-up correction, preserve all unchanged fields from the previous deal and update ONLY fields explicitly modified or added in the new utterance. If the follow-up correction introduces a new deadline, OVERWRITE the previous "deadlineTemporal" completely so old dates/times do not leak.
-9. Return ONLY valid JSON with these exact keys:
+5. Explicit completion vs. relative remainder (ZERO LLM MATH):
+   - NEVER invent or fix bad arithmetic. If an explicit completion/balance number is stated and not retracted, return that exact number in "completion" and "completionIsRelativeRemainder": false.
+   - If the speaker states a relative remainder ("మిగతా amount", "बाकी पैसा", "bacha hua", "remaining amount", "rest of the amount") OR retracts a misspoken balance number with "sorry"/"नहीं"/"కాదు" followed by a remainder phrase, DISCARD the retracted number (do NOT put it in "midWork" or "completion"), set "completion": null and "completionIsRelativeRemainder": true.
+6. Phone number tail correction: if a 10-digit Indian mobile number is followed by corrected ending digits with "sorry" (e.g., "9105622888 ... 228888 sorry"), apply the tail correction ("9105228888").
+7. Semantic deadline & structured temporal extraction:
+   - Map immediate completion terms ("on arrival", "on delivery", "on drop", "same day", "today", "aaj", "eroju") to deadline: "today" with deadlineTemporal.relativeDays: 0.
+   - Return deadline: null and deadlineTemporal: null for vague terms like "on completion" on multi-day jobs.
+   - Always keep the spoken deadline text in "deadline" alongside "deadlineTemporal". NEVER calculate calendar dates or guess the current year.
+8. Semantic lock intent ("voiceLockRequested"):
+   - Set "voiceLockRequested": true ONLY when the speaker naturally commands to lock/seal/confirm/finalize the deal in any language ("lock it", "lock the deal", "seal it", "pakka karo", "पक्का करो", "लॉक करो", "lock cheyyi", "ఖరారు చేయి", etc.). Otherwise false.
+9. Non-destructive Step 02 follow-up extraction:
+   - When an existingDeal JSON is provided, extract ONLY the fields explicitly added or changed in the new utterance, leaving all unmentioned fields as null (and workScope: "", trade: "other" if unchanged). If the follow-up introduces a new deadline, populate the new deadline and deadlineTemporal completely.
+10. Return ONLY valid JSON with these exact keys (no spokenReply or extra keys):
 {
+  "utteranceIntent": "new_deal" | "correction" | "lock_command" | "mic_check" | "non_deal_noise",
   "detectedLanguage": "te-IN" | "hi-IN" | "en-IN",
   "trade": "painting" | "plumbing" | "electrical" | "carpentry" | "ac_repair" | "civil" | "auto_cab" | "domestic_help" | "tailoring" | "catering" | "delivery" | "other",
-  "workScope": "concise 2-6 word scope, strip greetings, prices, and fillers, e.g. 'AC gas refill' or '2BHK Painting'",
+  "workScope": string,
   "contractorName": string | null,
   "ownerPhone": "10 digits only if spoken, else null",
   "total": number | null,
@@ -250,6 +256,26 @@ export function stripJsonCodeFences(rawText: string): string {
   return fenced ? fenced[1]!.trim() : trimmed;
 }
 
+const VALID_INTENTS = new Set<UtteranceIntent>([
+  "new_deal",
+  "correction",
+  "lock_command",
+  "mic_check",
+  "non_deal_noise",
+]);
+
+function sanitizeUtteranceIntent(
+  value: unknown,
+  hasDealSignal: boolean,
+  voiceLockRequested: boolean,
+): UtteranceIntent {
+  if (typeof value === "string" && VALID_INTENTS.has(value as UtteranceIntent)) {
+    return value as UtteranceIntent;
+  }
+  if (voiceLockRequested && !hasDealSignal) return "lock_command";
+  return hasDealSignal ? "new_deal" : "non_deal_noise";
+}
+
 export function sanitizeExtractedDeal(
   raw: unknown,
   languageHint?: string,
@@ -266,27 +292,48 @@ export function sanitizeExtractedDeal(
     materialsOwnership === null &&
     SERVICE_ONLY_TRADES.has(trade) &&
     (obj.materialsNotApplicable === true || obj.materialsNotApplicable === undefined);
+  const total = sanitizePositiveNumber(obj.total);
+  const advance = sanitizePositiveNumber(obj.advance);
+  const midWork = sanitizePositiveNumber(obj.midWork);
   const completion = sanitizePositiveNumber(obj.completion);
   const completionIsRelativeRemainder =
     completion === null && obj.completionIsRelativeRemainder === true;
   const voiceLockRequested = obj.voiceLockRequested === true;
+  const deadline = sanitizeString(obj.deadline, 80);
+  const deadlineTemporal = sanitizeDeadlineTemporal(obj.deadlineTemporal);
+  const hasDealSignal = Boolean(
+    workScope ||
+    total !== null ||
+    advance !== null ||
+    midWork !== null ||
+    completion !== null ||
+    materialsOwnership !== null ||
+    deadline ||
+    deadlineTemporal,
+  );
+  const utteranceIntent = sanitizeUtteranceIntent(
+    obj.utteranceIntent,
+    hasDealSignal,
+    voiceLockRequested,
+  );
 
   return {
+    utteranceIntent,
     detectedLanguage: sanitizeLanguage(obj.detectedLanguage, languageHint),
     trade,
     workScope,
     contractorName: sanitizeString(obj.contractorName, 80),
     ownerPhone: sanitizePhone(obj.ownerPhone),
-    total: sanitizePositiveNumber(obj.total),
-    advance: sanitizePositiveNumber(obj.advance),
-    midWork: sanitizePositiveNumber(obj.midWork),
+    total,
+    advance,
+    midWork,
     completion,
     completionIsRelativeRemainder,
     materialsOwnership,
     materialsNotApplicable,
     voiceLockRequested,
-    deadline: sanitizeString(obj.deadline, 80),
-    deadlineTemporal: sanitizeDeadlineTemporal(obj.deadlineTemporal),
+    deadline,
+    deadlineTemporal,
   };
 }
 
@@ -326,6 +373,7 @@ export function parseAndSanitizeModelContent(
 export interface ExtractDealInput {
   transcript: string;
   language_code?: string;
+  existingDeal?: unknown;
   previousDeal?: unknown;
 }
 
@@ -336,23 +384,24 @@ export async function extractDealFromTranscript(
   const apiKey = process.env.SARVAM_API_KEY?.trim() ?? "";
   const voiceProvider = process.env.VOICE_PROVIDER?.trim().toLowerCase();
   if (!apiKey || voiceProvider === "webspeech") {
-    return { fallback: true };
+    return { fallback: true, extractionEngine: "stage0-fallback" };
   }
 
   const transcript = typeof input.transcript === "string" ? input.transcript.trim() : "";
   if (!transcript) {
-    return { fallback: true };
+    return { fallback: true, extractionEngine: "stage0-fallback" };
   }
 
   const languageHint = typeof input.language_code === "string" ? input.language_code.trim() : undefined;
-  const previousDealBlock =
-    input.previousDeal && typeof input.previousDeal === "object"
-      ? `\nPrevious agreed deal JSON (preserve unchanged fields, update only changed fields):\n${JSON.stringify(input.previousDeal)}\n`
+  const priorDeal = input.existingDeal ?? input.previousDeal;
+  const existingDealBlock =
+    priorDeal && typeof priorDeal === "object"
+      ? `\nExisting deal JSON (extract ONLY fields explicitly added or changed in this follow-up utterance; leave unmentioned fields null):\n${JSON.stringify(priorDeal)}\n`
       : "";
 
   const userContent = [
     languageHint ? `STT language hint: ${languageHint}` : "",
-    previousDealBlock,
+    existingDealBlock,
     `Transcript:\n${transcript.slice(0, 4000)}`,
   ]
     .filter(Boolean)
@@ -370,8 +419,8 @@ export async function extractDealFromTranscript(
       },
       body: JSON.stringify({
         model: SARVAM_EXTRACTOR_MODEL,
-        temperature: 0.1,
-        max_tokens: 650,
+        temperature: 0,
+        max_tokens: 600,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
@@ -382,7 +431,7 @@ export async function extractDealFromTranscript(
     });
 
     if (!response.ok) {
-      return { fallback: true };
+      return { fallback: true, extractionEngine: "stage0-fallback" };
     }
 
     const data = (await response.json()) as {
@@ -391,12 +440,12 @@ export async function extractDealFromTranscript(
     const content = data?.choices?.[0]?.message?.content;
     const sanitized = parseAndSanitizeModelContent(content, languageHint, transcript);
     if (!sanitized) {
-      return { fallback: true };
+      return { fallback: true, extractionEngine: "stage0-fallback" };
     }
 
-    return { fallback: false, deal: sanitized };
+    return { fallback: false, extractionEngine: "sarvam-105b", deal: sanitized };
   } catch {
-    return { fallback: true };
+    return { fallback: true, extractionEngine: "stage0-fallback" };
   } finally {
     clearTimeout(timer);
   }

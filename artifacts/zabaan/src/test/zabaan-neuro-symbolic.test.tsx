@@ -49,6 +49,7 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
     });
 
     expect(sanitized).toEqual({
+      utteranceIntent: 'new_deal',
       detectedLanguage: 'hi-IN',
       trade: 'electrical',
       workScope: 'Fan repair & wiring change',
@@ -84,6 +85,7 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
     );
 
     expect(invalidEnums).toEqual({
+      utteranceIntent: 'new_deal',
       detectedLanguage: 'te-IN',
       trade: 'other',
       workScope: 'Door fix',
@@ -119,7 +121,7 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
       { transcript: '2BHK painting total 22000', language_code: 'hi-IN' },
       fetchSpy as unknown as typeof fetch,
     );
-    expect(result).toEqual({ fallback: true });
+    expect(result).toEqual({ fallback: true, extractionEngine: 'stage0-fallback' });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -132,8 +134,8 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
       expect((init?.headers as Record<string, string>)['api-subscription-key']).toBe('test-sarvam-key');
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       expect(body.model).toBe(SARVAM_EXTRACTOR_MODEL);
-      expect(body.temperature).toBe(0.1);
-      expect(body.max_tokens).toBe(650);
+      expect(body.temperature).toBe(0);
+      expect(body.max_tokens).toBe(600);
       expect(body.response_format).toEqual({ type: 'json_object' });
       return new Response(
         JSON.stringify({
@@ -174,14 +176,14 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
     const errFetch = vi.fn(async () => new Response('upstream failure', { status: 502 }));
     expect(
       await extractDealFromTranscript({ transcript: 'hello' }, errFetch as unknown as typeof fetch),
-    ).toEqual({ fallback: true });
+    ).toEqual({ fallback: true, extractionEngine: 'stage0-fallback' });
 
     const timeoutFetch = vi.fn(async () => {
       throw new DOMException('Aborted', 'AbortError');
     });
     expect(
       await extractDealFromTranscript({ transcript: 'hello' }, timeoutFetch as unknown as typeof fetch),
-    ).toEqual({ fallback: true });
+    ).toEqual({ fallback: true, extractionEngine: 'stage0-fallback' });
   });
 });
 

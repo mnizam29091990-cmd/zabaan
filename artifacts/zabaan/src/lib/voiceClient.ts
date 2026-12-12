@@ -2,9 +2,13 @@ import type { ExtractedDeal, PreviousDealPayload } from '@/lib/neuroSymbolic';
 
 export type VoiceProviderName = 'sarvam' | 'wispr' | 'webspeech';
 
+export type ExtractionEngine = 'sarvam-105b' | 'stage0-fallback';
+
 export type ExtractDealResponse =
-  | { fallback: true }
-  | { fallback: false; deal: ExtractedDeal };
+  | { fallback: true; extractionEngine: 'stage0-fallback' }
+  | { fallback: false; extractionEngine: 'sarvam-105b'; deal: ExtractedDeal };
+
+export const EXTRACT_DEAL_TIMEOUT_MS = 7_000;
 
 export interface VoiceConfig {
   cloudSttAvailable: boolean;
@@ -174,13 +178,25 @@ export async function extractDealWithCloud(
   params: {
     transcript: string;
     language_code?: string;
+    existingDeal?: PreviousDealPayload;
     previousDeal?: PreviousDealPayload;
   },
   signal?: AbortSignal,
 ): Promise<ExtractDealResponse> {
   if (typeof fetch !== 'function' || !params.transcript.trim()) {
-    return { fallback: true };
+    return { fallback: true, extractionEngine: 'stage0-fallback' };
   }
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      return { fallback: true, extractionEngine: 'stage0-fallback' };
+    }
+    signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), EXTRACT_DEAL_TIMEOUT_MS);
+
+  const priorDeal = params.existingDeal ?? params.previousDeal;
   try {
     const response = await fetch(apiUrl('api/extract-deal'), {
       method: 'POST',
@@ -188,17 +204,29 @@ export async function extractDealWithCloud(
       body: JSON.stringify({
         transcript: params.transcript,
         language_code: params.language_code,
-        previousDeal: params.previousDeal,
+        existingDeal: priorDeal,
+        previousDeal: priorDeal,
       }),
-      signal,
+      signal: controller.signal,
     });
-    if (!response.ok) return { fallback: true };
-    const data = (await response.json()) as { fallback?: unknown; deal?: unknown };
+    if (!response.ok) return { fallback: true, extractionEngine: 'stage0-fallback' };
+    const data = (await response.json()) as {
+      fallback?: unknown;
+      extractionEngine?: unknown;
+      deal?: unknown;
+    };
     if (data.fallback !== false || !data.deal || typeof data.deal !== 'object') {
-      return { fallback: true };
+      return { fallback: true, extractionEngine: 'stage0-fallback' };
     }
-    return { fallback: false, deal: data.deal as ExtractedDeal };
+    return {
+      fallback: false,
+      extractionEngine: 'sarvam-105b',
+      deal: data.deal as ExtractedDeal,
+    };
   } catch {
-    return { fallback: true };
+    return { fallback: true, extractionEngine: 'stage0-fallback' };
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onCallerAbort);
   }
 }
