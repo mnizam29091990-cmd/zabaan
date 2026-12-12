@@ -58,6 +58,10 @@ function owner(text: string): MaterialOwner | null {
  }
  return resolved;
 }
+export function detectVoiceLockCommand(text: string): boolean {
+ return /(?<![\p{L}\p{M}])(?:lock\s+it|lock\s+the\s+deal|confirm\s+and\s+lock|seal\s+it|finalize|पक्का\s+करो|लॉक\s+करो|डील\s+लॉक|pakka\s+karo|lock\s+karo|confirm\s+karo|లాక్\s+చెయ్యి|ఖరారు\s+చేయి|lock\s+cheyyi|pakka\s+cheyyi|confirm\s+cheyyi)(?![\p{L}\p{M}])/iu.test(text);
+}
+const STAGE0_SERVICE_ONLY_TRADES = new Set<Trade>(['Auto / Cab', 'Delivery', 'Domestic Help']);
 function cleanWorkScope(raw: string, extractedName: string | undefined, trade: Trade): string {
  let scope = raw;
  const boundary = /(?:₹\s*\d[\d,]*(?:\.\d+)?|(?<![\p{L}\p{M}])(?:rs\.?|inr)\s*\d[\d,]*(?:\.\d+)?|(?<![\p{L}\p{M}])(?:total|final|advance|balance|remaining|कुल|फाइनल|टोटल|एडवांस|अभी|बाकी|पहले|होता|pay\s+करना\s+है)(?![\p{L}\p{M}]))/iu;
@@ -85,16 +89,10 @@ function cleanWorkScope(raw: string, extractedName: string | undefined, trade: T
  const cleanupWasNeeded = boundary.test(raw) || /(?:नहीं\s+नहीं|नही\s+नही|no\s+wait|kaadu|एक\s+(?:minute|मिनट))/iu.test(raw);
  const bhk = scope.match(/\b([1-9]\d?)\s*BHK\b/iu);
  if (cleanupWasNeeded && bhk) {
-  const tradeName: Record<Trade, string> = {
-   Painting: 'Painting',
-   Plumbing: 'Plumbing',
-   Electrical: 'Electrical',
-   'Civil Work': 'Civil Work',
-  };
   if (/painting|पेंटिंग|पुताई|putai/iu.test(scope)) return `${bhk[1]}BHK Painting`;
   if (/plumbing|प्लंबिंग|नल/iu.test(scope)) return `${bhk[1]}BHK Plumbing`;
   if (/wiring|electrical|वायरिंग|बिजली/iu.test(scope)) return `${bhk[1]}BHK Electrical`;
-  return `${bhk[1]}BHK ${tradeName[trade]}`;
+  return `${bhk[1]}BHK ${trade}`;
  }
  return scope;
 }
@@ -146,16 +144,23 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
  const terms: DealTerms = previous ? { ...previous, milestones: previous.milestones.map(m => ({ ...m })) } : { homeownerName: 'Homeowner', contractorName: 'Local Contractor', trade, scope: canonical.split(/[.!?।]/)[0]?.trim() ?? canonical, totalAmount: 0, materialOwner: null, deadline: '', milestones: [] };
  if (ownerPhoneMatch) terms.ownerPhone = ownerPhoneMatch.digits;
  if (!previous) {
-  if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग|(?<![\p{L}\p{M}])नल(?![\p{L}\p{M}])/u.test(text)) terms.trade = 'Plumbing';
-  else if (/wiring|electrical|electrician|इलेक्ट्रीशियन|వైరింగ్|वायरिंग|बिजली/u.test(text)) terms.trade = 'Electrical';
-  else if (/waterproof|civil work|civil|వాటర్.?ప్రూఫ్|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल/u.test(text)) terms.trade = 'Civil Work';
-  else if (/painting|putai|పెయింటింగ్|पेंटिंग|पुताई/u.test(text)) terms.trade = 'Painting';
+  if (/plumbing|పైపులు|ప్లంబింగ్|प्लंबिंग|(?<![\p{L}\p{M}])नल(?![\p{L}\p{M}])/iu.test(text)) terms.trade = 'Plumbing';
+  else if (/ac\s+(?:repair|gas|service|refill|install)|air\s+condition|एसी|ఏసీ/iu.test(text)) terms.trade = 'AC Repair';
+  else if (/wiring|electrical|electrician|इलेक्ट्रीशियन|వైరింగ్|वायरिंग|बिजली/iu.test(text)) terms.trade = 'Electrical';
+  else if (/carpenter|carpentry|wardrobe|cupboard|furniture|woodwork|door\s+repair|बढ़ई|कारपेंटर|వడ్రంగి/iu.test(text)) terms.trade = 'Carpentry';
+  else if (/waterproof|civil work|civil|వాటర్.?ప్రూఫ్|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल/iu.test(text)) terms.trade = 'Civil Work';
+  else if (/\b(?:auto|autorickshaw|cab|taxi|fare|drop\s+to)\b|ऑटो|कैब|ఆటో|క్యాబ్/iu.test(text)) terms.trade = 'Auto / Cab';
+  else if (/\b(?:maid|cook|househelp|domestic\s+help|cleaning\s+lady)\b|कामवाली|रसोइया|పనిమనిషి/iu.test(text)) terms.trade = 'Domestic Help';
+  else if (/\b(?:tailor|tailoring|blouse|stitch(?:ing)?|alteration)\b|दर्जी|టైలర్/iu.test(text)) terms.trade = 'Tailoring';
+  else if (/\b(?:catering|caterer|tiffin)\b|कैटरिंग|కేటరింగ్/iu.test(text)) terms.trade = 'Catering';
+  else if (/\b(?:delivery|courier|parcel|tempo|shifting)\b|डिलीवरी|డెలివరీ/iu.test(text)) terms.trade = 'Delivery';
+  else if (/painting|putai|పెయింటింగ్|पेंटिंग|पुताई/iu.test(text)) terms.trade = 'Painting';
  }
  const name = contractorName(canonical); if (name) terms.contractorName = name;
  if (!previous) {
   if (/3BHK.*(?:అపార్ట్మెంట్|apartment)/iu.test(canonical) && terms.trade === 'Painting') terms.scope = '3BHK Apartment Painting';
   else {
-   const work = canonical.split(/[.!?।]/).find(part => /painting|putai|plumbing|wiring|electrical|electrician|fan\s+repair|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|इलेक्ट्रीशियन|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री/iu.test(part));
+   const work = canonical.split(/[.!?।]/).find(part => /painting|putai|plumbing|wiring|electrical|electrician|fan\s+repair|carpenter|carpentry|wardrobe|furniture|ac\s+(?:repair|gas|service|refill)|auto|cab|taxi|maid|cook|tailor|catering|delivery|waterproof|civil|mistri|పెయింటింగ్|ప్లంబింగ్|వైరింగ్|पेंटिंग|पुताई|प्लंबिंग|नल|वायरिंग|बिजली|इलेक्ट्रीशियन|वॉटरप्रूफिंग|वाटरप्रूफिंग|सिविल|मिस्त्री|एसी|ऑटो|कैब|ఆటో|క్యాబ్|ఏసీ/iu.test(part));
    if (work) terms.scope = work.split(/(?<![\p{L}\p{M}])(?:total|cost|advance|మొత్తం|कुल|फाइनल|टोटल|एडवांस|पहले|अभी|बाकी)(?![\p{L}\p{M}])/iu)[0]!.trim() || `${terms.trade} Work`;
   }
   terms.scope = cleanWorkScope(terms.scope, name, terms.trade) || `${terms.trade} Work`;
@@ -171,7 +176,13 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
       ? 'Entire 3BHK · Havells wiring & lights'
       : 'Entire 3BHK · Asian Paints painting (Hindi)';
  }
- const materialOwner = owner(text); if (materialOwner) terms.materialOwner = materialOwner;
+ const materialOwner = owner(text);
+ if (materialOwner) {
+  terms.materialOwner = materialOwner;
+  delete terms.materialsNotApplicable;
+ } else if (terms.materialOwner === null && STAGE0_SERVICE_ONLY_TRADES.has(terms.trade)) {
+  terms.materialsNotApplicable = true;
+ }
  const completion = deadline(text);
  if (completion) {
   terms.deadline = completion;
@@ -253,6 +264,7 @@ export type DraftPatch = Partial<Pick<DealTerms, 'contractorName' | 'ownerPhone'
 export function editDraft(previous: DealTerms, patch: DraftPatch): DealTerms {
  const next = { ...previous, ...patch, milestones: (patch.milestones ?? previous.milestones).map(m => ({ ...m })) };
  if ('ownerPhone' in patch && !patch.ownerPhone) delete next.ownerPhone;
+ if ('materialOwner' in patch && patch.materialOwner !== null) delete next.materialsNotApplicable;
  if ('deadline' in patch) {
   const resolved = next.deadline.trim() ? resolveDeadline(parseDeadlineTemporal(next.deadline)) : null;
   if (resolved) {

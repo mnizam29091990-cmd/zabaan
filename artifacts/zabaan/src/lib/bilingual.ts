@@ -13,10 +13,10 @@ export function englishAuditPrompt(terms: DealTerms): string {
  return failures.length ? 'One moment. ' + failures.map(check => prompts[check.id]).join(' ') : 'All three checks passed. The agreement is ready to lock.';
 }
 
-export function englishAudioSummary(terms: DealTerms): string {
+ export function englishAudioSummary(terms: DealTerms): string {
  const advance = terms.milestones.filter(m => m.id === 'advance').reduce((sum, m) => sum + m.amount, 0);
  const balance = terms.milestones.filter(m => m.id !== 'advance').reduce((sum, m) => sum + m.amount, 0);
- const materials = terms.materialOwner === 'Split' ? 'both parties' : terms.materialOwner?.toLowerCase() ?? 'not specified';
+ const materials = terms.materialsNotApplicable && terms.materialOwner === null ? 'not applicable, service-only deal' : terms.materialOwner === 'Split' ? 'both parties' : terms.materialOwner?.toLowerCase() ?? 'not specified';
  const days: Record<string, string> = {
   'ఆదివారం': 'Sunday', 'సోమవారం': 'Monday', 'మంగళవారం': 'Tuesday', 'బుధవారం': 'Wednesday', 'గురువారం': 'Thursday', 'శుక్రవారం': 'Friday', 'శనివారం': 'Saturday',
   'रविवार': 'Sunday', 'सोमवार': 'Monday', 'मंगलवार': 'Tuesday', 'बुधवार': 'Wednesday', 'गुरुवार': 'Thursday', 'शुक्रवार': 'Friday', 'शनिवार': 'Saturday',
@@ -31,11 +31,12 @@ export function nativeAuditPrompt(terms: DealTerms, language: Language): string 
 }
 export function nativeAudioSummary(terms: DealTerms, language: Language): string {
  const te = language === 'tenglish';
- const trades = { Painting: ['పెయింటింగ్', 'पेंटिंग'], Plumbing: ['ప్లంబింగ్', 'प्लंबिंग'], Electrical: ['వైరింగ్ మరియు లైట్లు', 'वायरिंग और लाइट्स'], 'Civil Work': ['నిర్మాణ పని', 'निर्माण कार्य'] };
- const materials = terms.materialOwner === 'Homeowner' ? (te ? 'మెటీరియల్స్ ఇంటి యజమాని ఇస్తారు. లేబర్ మాత్రమే.' : 'सामान मकान मालिक लाएंगे। सिर्फ लेबर का काम।') : terms.materialOwner === 'Contractor' ? (te ? 'కాంట్రాక్టర్ మెటీరియల్స్ ఇస్తారు.' : 'सामान ठेकेदार लाएंगे।') : (te ? 'మెటీరియల్ ఖర్చు ఇద్దరూ పంచుకుంటారు.' : 'सामान का खर्च दोनों साझा करेंगे।');
+ const trades: Partial<Record<DealTerms['trade'], [string, string]>> = { Painting: ['పెయింటింగ్', 'पेंटिंग'], Plumbing: ['ప్లంబింగ్', 'प्लंबिंग'], Electrical: ['వైరింగ్ మరియు లైట్లు', 'वायरिंग और लाइट्स'], 'Civil Work': ['నిర్మాణ పని', 'निर्माण कार्य'] };
+ const tradeLabel = trades[terms.trade] ?? [terms.trade, terms.trade];
+ const materials = terms.materialsNotApplicable && terms.materialOwner === null ? (te ? 'సేవా ఒప్పందం, మెటీరియల్స్ అవసరం లేదు.' : 'सिर्फ सेवा का काम, सामान की ज़रूरत नहीं।') : terms.materialOwner === 'Homeowner' ? (te ? 'మెటీరియల్స్ ఇంటి యజమాని ఇస్తారు. లేబర్ మాత్రమే.' : 'सामान मकान मालिक लाएंगे। सिर्फ लेबर का काम।') : terms.materialOwner === 'Contractor' ? (te ? 'కాంట్రాక్టర్ మెటీరియల్స్ ఇస్తారు.' : 'सामान ठेकेदार लाएंगे।') : (te ? 'మెటీరియల్ ఖర్చు ఇద్దరూ పంచుకుంటారు.' : 'सामान का खर्च दोनों साझा करेंगे।');
  const deadline = translatedDeadline(terms.deadline, language);
  const milestones = terms.milestones.map(m => `${te ? (m.id === 'advance' ? 'అడ్వాన్స్' : m.id === 'on-completion' ? 'పని పూర్తయ్యాక' : 'మధ్యంతర చెల్లింపు') : (m.id === 'advance' ? 'एडवांस' : m.id === 'on-completion' ? 'बाकी भुगतान' : 'बीच का भुगतान')} ${m.amount} ${te ? 'రూపాయలు' : 'रुपये'}`).join(te ? '. ' : '। ');
- return te ? `మాట ఖరారు. పని: ${trades[terms.trade][0]}. మొత్తం ${terms.totalAmount} రూపాయలు. ${materials} గడువు: ${deadline}. ${milestones}.` : `ज़बान पक्की। काम: ${trades[terms.trade][1]}। कुल ${terms.totalAmount} रुपये। ${materials} समय सीमा: ${deadline}। ${milestones}।`;
+ return te ? `మాట ఖరారు. పని: ${tradeLabel[0]}. మొత్తం ${terms.totalAmount} రూపాయలు. ${materials} గడువు: ${deadline}. ${milestones}.` : `ज़बान पक्की। काम: ${tradeLabel[1]}। कुल ${terms.totalAmount} रुपये। ${materials} समय सीमा: ${deadline}। ${milestones}।`;
 }
 export function nativeSummary(terms: DealTerms, language: Language): string {
  const telugu = language === 'tenglish';
@@ -46,7 +47,7 @@ export function nativeSummary(terms: DealTerms, language: Language): string {
   'Entire 3BHK · Asian Paints painting (Hindi)': ['మొత్తం 3BHKకి Asian Paints పెయింటింగ్', 'पूरे 3BHK की Asian Paints पेंटिंग'],
  };
  const scope = scopes[terms.scope]?.[telugu ? 0 : 1] ?? terms.scope;
- const materials = terms.materialOwner === 'Homeowner' ? (telugu ? 'ఇంటి యజమాని' : 'मकान मालिक') : terms.materialOwner === 'Contractor' ? (telugu ? 'కాంట్రాక్టర్' : 'ठेकेदार') : (telugu ? 'ఇద్దరూ పంచుకుంటారు' : 'दोनों साझा करेंगे');
+ const materials = terms.materialsNotApplicable && terms.materialOwner === null ? (telugu ? 'అవసరం లేదు (సేవా ఒప్పందం)' : 'ज़रूरी नहीं (सेवा सौदा)') : terms.materialOwner === 'Homeowner' ? (telugu ? 'ఇంటి యజమాని' : 'मकान मालिक') : terms.materialOwner === 'Contractor' ? (telugu ? 'కాంట్రాక్టర్' : 'ठेकेदार') : (telugu ? 'ఇద్దరూ పంచుకుంటారు' : 'दोनों साझा करेंगे');
  const deadline = translatedDeadline(terms.deadline, language);
  return telugu ? `${terms.contractorName} చేయాల్సిన పని: ${scope}. మెటీరియల్స్: ${materials}. పూర్తి చేయాల్సిన గడువు: ${deadline}. మొత్తం: ${rupees(terms.totalAmount)}.` : `${terms.contractorName} का काम: ${scope}। सामान कौन लाएगा: ${materials}। पूरा करने की तारीख: ${deadline}। कुल राशि: ${rupees(terms.totalAmount)}।`;
 }

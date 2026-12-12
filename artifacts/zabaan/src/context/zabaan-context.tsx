@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { demoScenarios } from '@/data/demoScenarios';
-import { parseTranscript, englishSummary, editDraft, type DraftPatch } from '@/lib/parser';
+import { parseTranscript, englishSummary, editDraft, detectVoiceLockCommand, type DraftPatch } from '@/lib/parser';
 import { canLock, isMicCheck } from '@/lib/rulesEngine';
 import { canonicalPayload, sha256 } from '@/lib/cryptoHash';
+import { generateReceiptArtifact } from '@/lib/receipt';
 import {
   confirmationChime,
   localeFor,
@@ -31,9 +32,10 @@ import {
 } from '@/lib/neuroSymbolic';
 import { nativeAuditPrompt, englishAuditPrompt } from '@/lib/bilingual';
 import { toast } from 'sonner';
-import type { DealTerms, DemoScenario, Language, PaymentStatus, SavedDeal, Trade } from '@/types/deal';
+import { rupees, type DealTerms, type DemoScenario, type Language, type PaymentStatus, type SavedDeal, type Trade } from '@/types/deal';
 
 export type VoiceStatus = 'idle' | 'listening' | 'transcribing' | 'auditing';
+const EMPTY_DEAL_MESSAGE = "Didn't catch the deal. Speak the job and amount clearly.";
 
 const savedSchema = z.array(
   z.object({
@@ -47,10 +49,25 @@ const savedSchema = z.array(
       homeownerName: z.string(),
       contractorName: z.string(),
       ownerPhone: z.string().optional(),
-      trade: z.enum(['Painting', 'Plumbing', 'Electrical', 'Civil Work']),
+      trade: z.enum([
+        'Painting',
+        'Plumbing',
+        'Electrical',
+        'Carpentry',
+        'AC Repair',
+        'Civil Work',
+        'Auto / Cab',
+        'Domestic Help',
+        'Tailoring',
+        'Catering',
+        'Delivery',
+        'Other',
+      ]),
       scope: z.string(),
       totalAmount: z.number().finite().positive(),
       materialOwner: z.enum(['Homeowner', 'Contractor', 'Split']).nullable(),
+      materialsNotApplicable: z.boolean().optional(),
+      detectedLanguage: z.string().optional(),
       deadline: z.string(),
       resolvedDeadline: z.string().optional(),
       resolvedDeadlineIso: z.string().optional(),
@@ -146,6 +163,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   const lockInFlight = useRef(false);
   const commitText = useRef<(text: string, overrideLanguage?: Language) => void>(() => {});
   const draftRef = useRef<DealTerms | null>(null);
+  const transcriptRef = useRef('');
+  const savedRef = useRef<SavedDeal[]>([]);
   const demoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [demoPlaying, setDemoPlaying] = useState(false);
   const finishRecording = useRef<(() => void) | null>(null);
@@ -224,7 +243,10 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     try {
       const data: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
       const parsed = savedSchema.safeParse(data);
-      if (parsed.success) setSaved(parsed.data);
+      if (parsed.success) {
+        savedRef.current = parsed.data;
+        setSaved(parsed.data);
+      }
       else setError('Saved deals could not be read. Existing storage has not been overwritten.');
     } catch {
       setError('Your saved deals could not be read on this browser.');
@@ -262,11 +284,74 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   function persist(next: SavedDeal[]): boolean {
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
+      savedRef.current = next;
       setSaved(next);
       return true;
     } catch {
       setError('Device storage is full or unavailable. This deal has not been saved.');
       return false;
+    }
+  }
+
+  function voiceLockConfirmation(termsToLock: DealTerms, activeLanguage: Language, detectedLanguage?: string) {
+    const englishText = `Deal locked. Total ${rupees(termsToLock.totalAmount)} agreement is sealed.`;
+    if (detectedLanguage === 'en-IN') {
+      return { text: englishText, locale: 'en-IN', fallback: englishText };
+    }
+    if (activeLanguage === 'tenglish') {
+      return {
+        text: `మాట ఖరారు అయింది. మొత్తం ${rupees(termsToLock.totalAmount)} డీల్ లాక్ చేయబడింది.`,
+        locale: 'te-IN',
+        fallback: englishText,
+      };
+    }
+    return {
+      text: `ज़बान पक्की हो गई है। कुल ${rupees(termsToLock.totalAmount)} का सौदा लॉक हो गया है।`,
+      locale: 'hi-IN',
+      fallback: englishText,
+    };
+  }
+
+  async function performLockDeal(
+    termsToLock: DealTerms,
+    transcriptToLock: string,
+    activeLanguage: Language,
+    options?: { speakConfirmation?: boolean; detectedLanguage?: string },
+  ) {
+    if (!canLock(termsToLock) || lockInFlight.current) return;
+    lockInFlight.current = true;
+    setBusy(true);
+    setError('');
+    stopAudio();
+    if (!options?.speakConfirmation) {
+      void confirmationChime();
+    }
+    try {
+      const timestamp = new Date().toISOString();
+      const payload = canonicalPayload(termsToLock, transcriptToLock, timestamp);
+      const hash = await sha256(payload);
+      const deal: SavedDeal = {
+        id: hash.slice(0, 16),
+        terms: termsToLock,
+        transcript: transcriptToLock,
+        timestamp,
+        hash,
+        payload,
+        language: activeLanguage,
+      };
+      if (persist([deal, ...savedRef.current])) {
+        setLocked(deal);
+        if (options?.speakConfirmation) {
+          void generateReceiptArtifact(deal).catch(() => {});
+          const prompt = voiceLockConfirmation(termsToLock, activeLanguage, options.detectedLanguage);
+          void speak(prompt.text, prompt.locale, prompt.fallback);
+        }
+      }
+    } catch {
+      setError('Verification is unavailable. Please open Zabaan in a secure HTTPS browser.');
+    } finally {
+      setBusy(false);
+      lockInFlight.current = false;
     }
   }
 
@@ -282,6 +367,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
         : nativeAuditPrompt(next, activeLanguage),
       englishAuditPrompt(next),
       activeLanguage,
+      next.detectedLanguage,
     );
   }
 
@@ -290,14 +376,25 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     next: DealTerms,
     previous: DealTerms | undefined,
     detectedLanguage?: Language,
+    voiceLockRequested = false,
   ) {
     if (detectedLanguage) setLanguage(detectedLanguage);
     setDraft(next);
-    setTranscript(current => (previous ? `${current}\n${text}` : text));
+    const mergedTranscript = previous ? `${transcriptRef.current}\n${text}` : text;
+    transcriptRef.current = mergedTranscript;
+    setTranscript(mergedTranscript);
     setEnglish(englishSummary(next));
     setFallback(false);
     setError('');
     setDemo(null);
+    if (voiceLockRequested && canLock(next)) {
+      const activeLanguage = detectedLanguage ?? language;
+      void performLockDeal(next, mergedTranscript, activeLanguage, {
+        speakConfirmation: true,
+        detectedLanguage: next.detectedLanguage,
+      });
+      return;
+    }
     auditPrompt(next, undefined, detectedLanguage);
   }
 
@@ -314,7 +411,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     const draft = draftRef.current;
     const previous = draft && !isMicCheck(draft) ? draft : undefined;
     const next = parseTranscript(text, trade, previous);
-    applyParsedTerms(text, next, previous, detectedLanguage);
+    const voiceLockRequested = detectVoiceLockCommand(text);
+    applyParsedTerms(text, next, previous, detectedLanguage, voiceLockRequested);
   }
 
   async function processWithNeuroSymbolic(
@@ -342,6 +440,15 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     if (signal?.aborted) return;
 
     if (!extraction.fallback) {
+      if (
+        !previous &&
+        (extraction.deal.total === null || extraction.deal.total <= 0) &&
+        !extraction.deal.workScope.trim()
+      ) {
+        setError(EMPTY_DEAL_MESSAGE);
+        toast.error(EMPTY_DEAL_MESSAGE);
+        return;
+      }
       const detectedLanguage =
         languageFromDetectedCode(extraction.deal.detectedLanguage) ??
         overrideLanguage ??
@@ -351,7 +458,9 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
             ? 'tenglish'
             : undefined);
       const next = applyExtractedDeal(extraction.deal, trade, previous);
-      applyParsedTerms(trimmed, next, previous, detectedLanguage);
+      const voiceLockRequested =
+        extraction.deal.voiceLockRequested === true || detectVoiceLockCommand(trimmed);
+      applyParsedTerms(trimmed, next, previous, detectedLanguage, voiceLockRequested);
       return;
     }
 
@@ -396,6 +505,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     setLanguage(scenario.language);
     setTrade(scenario.trade);
     setDemo(scenario);
+    transcriptRef.current = scenario.spoken;
     setTranscript(scenario.spoken);
     setEnglish(scenario.english);
     setError('');
@@ -425,7 +535,9 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     if (!demo || !terms) return;
     const next = parseTranscript(demo.fix, trade, draftRef.current ?? terms);
     setDraft(next);
-    setTranscript(previous => `${previous}\n${demo.fix}`);
+    const mergedFixTranscript = `${transcriptRef.current}\n${demo.fix}`;
+    transcriptRef.current = mergedFixTranscript;
+    setTranscript(mergedFixTranscript);
     setEnglish(demo.fixEnglish);
     void speak(language === 'tenglish' ? demo.teFixText : demo.hiFixText, localeFor(language), demo.fixEnglish);
     auditPrompt(next);
@@ -578,8 +690,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
           if (!result.transcript.trim()) {
             uploadAbortRef.current = null;
             setVoiceStatus('idle');
-            setError(NO_SPEECH_MESSAGE);
-            toast.error(NO_SPEECH_MESSAGE);
+            setError(EMPTY_DEAL_MESSAGE);
+            toast.error(EMPTY_DEAL_MESSAGE);
             return;
           }
           setVoiceStatus('auditing');
@@ -729,24 +841,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   }
 
   async function lockDeal() {
-    if (!terms || !canLock(terms) || lockInFlight.current) return;
-    lockInFlight.current = true;
-    setBusy(true);
-    setError('');
-    stopAudio();
-    void confirmationChime();
-    try {
-      const timestamp = new Date().toISOString();
-      const payload = canonicalPayload(terms, transcript, timestamp);
-      const hash = await sha256(payload);
-      const deal: SavedDeal = { id: hash.slice(0, 16), terms, transcript, timestamp, hash, payload, language };
-      if (persist([deal, ...saved])) setLocked(deal);
-    } catch {
-      setError('Verification is unavailable. Please open Zabaan in a secure HTTPS browser.');
-    } finally {
-      setBusy(false);
-      lockInFlight.current = false;
-    }
+    if (!terms) return;
+    await performLockDeal(terms, transcript, language);
   }
 
   function newDeal() {
@@ -756,6 +852,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     setLocked(null);
     setDraft(null);
     setDemo(null);
+    transcriptRef.current = '';
     setTranscript('');
     setEnglish('');
     setError('');

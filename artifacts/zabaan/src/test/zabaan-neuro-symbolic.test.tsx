@@ -60,6 +60,8 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
       completion: 1000,
       completionIsRelativeRemainder: false,
       materialsOwnership: 'contractor',
+      materialsNotApplicable: false,
+      voiceLockRequested: false,
       deadline: 'Sunday',
       deadlineTemporal: null,
     });
@@ -67,7 +69,7 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
     const invalidEnums = sanitizeExtractedDeal(
       {
         detectedLanguage: 'fr-FR',
-        trade: 'carpentry',
+        trade: 'spacecraft',
         workScope: 'Door fix',
         contractorName: '',
         ownerPhone: '12345',
@@ -93,6 +95,8 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
       completion: null,
       completionIsRelativeRemainder: false,
       materialsOwnership: null,
+      materialsNotApplicable: false,
+      voiceLockRequested: false,
       deadline: null,
       deadlineTemporal: null,
     });
@@ -129,7 +133,7 @@ describe('Backend semantic deal extractor sanitizer & fallback', () => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       expect(body.model).toBe(SARVAM_EXTRACTOR_MODEL);
       expect(body.temperature).toBe(0.1);
-      expect(body.max_tokens).toBe(550);
+      expect(body.max_tokens).toBe(650);
       expect(body.response_format).toEqual({ type: 'json_object' });
       return new Response(
         JSON.stringify({

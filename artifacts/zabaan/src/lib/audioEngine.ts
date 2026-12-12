@@ -153,7 +153,13 @@ export async function speak(text: string, locale: string, fallback?: string) {
   await browserSpeech(text, locale, request, fallback);
 }
 
-export async function refereeAudio(id: string | undefined, native: string, fallback: string, language: Language) {
+export async function refereeAudio(
+  id: string | undefined,
+  native: string,
+  fallback: string,
+  language: Language,
+  detectedLanguage?: string,
+) {
   stopAudio();
   const request = generation;
   if (id) {
@@ -174,10 +180,12 @@ export async function refereeAudio(id: string | undefined, native: string, fallb
       }
     }
   }
-  const locale = localeFor(language);
-  if (await playCloudTts(native, locale, request)) return;
+  const isEnglish = detectedLanguage === 'en-IN';
+  const locale = isEnglish ? 'en-IN' : localeFor(language);
+  const spokenText = isEnglish ? fallback : native;
+  if (await playCloudTts(spokenText, locale, request)) return;
   if (request !== generation) return;
-  await browserSpeech(native, locale, request, fallback);
+  await browserSpeech(spokenText, locale, request, fallback);
 }
 
 export async function confirmationChime() {
