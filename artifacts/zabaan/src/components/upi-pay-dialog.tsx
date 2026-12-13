@@ -24,7 +24,7 @@ export function UpiPayDialog({ milestone, contractor, onClose, onMarkPaid }: Pro
 
   async function copyId() {
     try { await navigator.clipboard.writeText(upiId.trim()); setCopied(true); setNotice(''); }
-    catch { setNotice('Clipboard unavailable. Select the UPI ID and copy it manually.'); }
+    catch { setCopied(false); setNotice('Clipboard unavailable. Select the UPI ID and copy it manually.'); }
   }
   function markPaid() {
     if (!milestone) return;

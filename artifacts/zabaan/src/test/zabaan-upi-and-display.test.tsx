@@ -5,6 +5,7 @@ import { ZabaanProvider, useZabaan } from '@/context/zabaan-context';
 import { VoiceHome } from '@/components/voice-home';
 import { DealAudit } from '@/components/deal-audit';
 import { LockedCard } from '@/components/locked-card';
+import { UpiPayDialog } from '@/components/upi-pay-dialog';
 import { displayScope, formatIST, isValidUpiId, upiUri } from '@/lib/display';
 import type { DealTerms } from '@/types/deal';
 
@@ -34,6 +35,38 @@ describe('display helpers', () => {
 });
 
 describe('UPI payment dialog', () => {
+  it.each(['initial attempt', 'retry after success'])('keeps the recipient selectable and payment pending when copying is denied: %s', async scenario => {
+    const writeText = vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+    const milestone = { id: 'advance', label: 'Advance', amount: 5000, status: 'Pending' as const };
+    const onMarkPaid = vi.fn(() => true);
+    const onClose = vi.fn();
+    render(<UpiPayDialog milestone={milestone} contractor="Ramesh" onMarkPaid={onMarkPaid} onClose={onClose} />);
+    const recipient = 'judge@okaxis';
+    const input = screen.getByLabelText<HTMLInputElement>('Recipient UPI ID');
+    fireEvent.change(input, { target: { value: recipient } });
+    const copy = screen.getByRole('button', { name: 'Copy UPI ID' });
+    if (scenario === 'retry after success') {
+      writeText.mockResolvedValueOnce(undefined);
+      fireEvent.click(copy);
+      await screen.findByRole('button', { name: 'Copied' });
+    }
+    fireEvent.click(copy);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Clipboard unavailable. Select the UPI ID and copy it manually.');
+    expect(writeText).toHaveBeenLastCalledWith(recipient);
+    expect(copy).toHaveAccessibleName('Copy UPI ID');
+    expect(screen.queryByText('Copied')).not.toBeInTheDocument();
+    expect(input).toBeEnabled();
+    expect(input).toHaveValue(recipient);
+    input.focus();
+    input.select();
+    expect(input).toHaveFocus();
+    expect(input.value.slice(input.selectionStart!, input.selectionEnd!)).toBe(recipient);
+    expect(onMarkPaid).not.toHaveBeenCalled();
+    expect(milestone.status).toBe('Pending');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('locks a single-price live deal without zero payment cards or malformed share, proof, and UPI data', async () => {
     function LiveDeal() {
       const { processText } = useZabaan();
