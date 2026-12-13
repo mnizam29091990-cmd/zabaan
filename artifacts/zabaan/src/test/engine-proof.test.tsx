@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ZabaanProvider, useZabaan } from '@/context/zabaan-context';
 import { EngineProofDrawer } from '@/components/engine-proof';
 import { TextFallback } from '@/components/app-overlays';
+import { demoScenarios } from '@/data/demoScenarios';
+import * as audio from '@/lib/audioEngine';
 import { extractDealWithCloud, EXTRACT_DEAL_TIMEOUT_MS } from '@/lib/voiceClient';
 
 const text = 'Painting total 22000 advance 5000 balance 17000';
@@ -114,6 +116,35 @@ it('bypasses all API calls for offline turns and resets on a fresh mount without
   await mount();
   expect(state.offline).toBe(false);
   expect(state.proof).toBeNull();
+});
+
+it('previews a demo and applies its voice fix without network or narration while offline', async () => {
+  const { fetcher } = await mount();
+  const demo = demoScenarios.find(scenario => scenario.id === 'vijayawada')!;
+  const referee = vi.spyOn(audio, 'refereeAudio');
+  const speak = vi.spyOn(audio, 'speak');
+  fireEvent.click(screen.getByText('Engine Proof'));
+  fireEvent.click(screen.getByRole('switch'));
+  expect(state.offline).toBe(true);
+  vi.useFakeTimers();
+
+  act(() => state.playDemo(demo, true));
+  expect(state.demoPlaying).toBe(true);
+  expect(state.terms).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(state.demoPlaying).toBe(false);
+  expect(state.terms).toMatchObject({ totalAmount: 22000, materialOwner: null });
+  expect(state.proof).toMatchObject({ fallbackReason: 'manual_offline', intent: 'new_deal' });
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(referee).not.toHaveBeenCalled();
+
+  await act(async () => state.applyFix());
+  expect(state.terms).toMatchObject({ totalAmount: 22000, materialOwner: 'Homeowner' });
+  expect(state.transcript).toBe(`${demo.spoken}\n${demo.fix}`);
+  expect(state.proof).toMatchObject({ fallbackReason: 'manual_offline', intent: 'correction' });
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(referee).not.toHaveBeenCalled();
+  expect(speak).not.toHaveBeenCalled();
 });
 
 it.each(['on-device', 'cloud-only', 'unavailable'])(
