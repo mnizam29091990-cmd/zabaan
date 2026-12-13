@@ -16,7 +16,7 @@ const categories: Record<Trade, TradeCategory> = {
   Painting: 'painting', Plumbing: 'home_repair', Electrical: 'home_repair',
   Carpentry: 'home_repair', 'AC Repair': 'home_repair', 'Civil Work': 'home_repair',
   'Auto / Cab': 'transport', Delivery: 'transport', Catering: 'events_services',
-  Tailoring: 'events_services', 'Domestic Help': 'events_services', Other: 'general',
+  'Events & Services': 'events_services', Tailoring: 'events_services', 'Domestic Help': 'events_services', Other: 'general',
 };
 
 export function sponsorOffer(category?: unknown): SponsorOffer {

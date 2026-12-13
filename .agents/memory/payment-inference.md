@@ -4,7 +4,7 @@ description: User-approved inference policy for live deals, superseding the earl
 ---
 Live deals may infer balance from total and advance, total from advance and balance, and payments from a stated percentage. A single-price deal may use one completion milestone, with no zero-value advance card.
 
-Exception for corrupted recognition: when valid large advance and balance amounts are present but a captured total is smaller than either milestone, the user permits discarding that total and inferring their sum. A genuinely spoken conflicting total at least as large as the larger milestone must still remain visible as a mismatch.
+Exception for corrupted recognition: recover small fragmented totals such as ₹11 with ₹6,000 advance and ₹11,000 balance. Do not treat an overpayment alone as evidence of corruption. A ₹4,000 advance on a ₹3,000 quote must fail. Step 02 corrections must recalculate only auto-derived balances, not explicit amounts.
 
 **Why:** The user requested usable real-world spoken deals without requiring every price component to be repeated, while preserving genuine explicit mismatches. They later allowed recovery of a native-script total incorrectly reduced to ₹11 despite ₹6,000 advance and ₹11,000 balance.
 

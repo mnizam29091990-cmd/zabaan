@@ -11,6 +11,7 @@ export type Trade =
   | 'Tailoring'
   | 'Catering'
   | 'Delivery'
+  | 'Events & Services'
   | 'Other';
 export type MaterialOwner = 'Homeowner' | 'Contractor' | 'Split';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Completed';

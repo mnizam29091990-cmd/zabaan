@@ -59,8 +59,8 @@ export async function renderReceipt(deal: SavedDeal, tier: ReceiptTier = 'Free')
  wrap(`Work scope: ${displayScope(deal.terms, deal.transcript)}`);
  wrap(
   isHindi
-   ? `सामान कौन लाएगा / Materials owner: ${deal.terms.materialOwner ?? 'Not specified'}`
-   : `Materials owner: ${deal.terms.materialOwner ?? 'Not specified'}`,
+   ? `सामान कौन लाएगा / Materials owner: ${deal.terms.materialOwner ?? (deal.terms.materialsNotApplicable ? 'Service-only' : 'Not specified')}`
+   : `Materials owner: ${deal.terms.materialOwner ?? (deal.terms.materialsNotApplicable ? 'Service-only' : 'Not specified')}`,
  );
  wrap(`Finish by: ${formatDeadlineDisplay(deal.terms.deadline, deal.terms.resolvedDeadline)}`);
  wrap(isHindi ? 'भुगतान विवरण · Milestone payments' : 'Milestone payments', true);

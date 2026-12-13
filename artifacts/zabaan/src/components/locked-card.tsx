@@ -306,7 +306,7 @@ export function LockedCard() {
             {[
               ['Contractor', terms.contractorName],
               ['Work scope', displayScope(terms, transcript)],
-              ['Materials owner', terms.materialOwner ?? 'Not specified'],
+              ['Materials owner', terms.materialOwner ?? (terms.materialsNotApplicable ? 'Service-only' : 'Not specified')],
               ['Finish by', formatDeadlineDisplay(terms.deadline, terms.resolvedDeadline)],
             ].map(([label, value]) => (
               <div key={label} className="grid grid-cols-[100px_1fr] gap-3">

@@ -64,6 +64,7 @@ const savedSchema = z.array(
         'Tailoring',
         'Catering',
         'Delivery',
+        'Events & Services',
         'Other',
       ]),
       scope: z.string(),
@@ -517,8 +518,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
         const next = applyExtractedDeal(extraction.deal, trade, previous);
         const voiceLockRequested =
           extraction.deal.voiceLockRequested === true ||
-          extraction.deal.utteranceIntent === 'lock_command' ||
-          detectVoiceLockCommand(trimmed);
+          extraction.deal.utteranceIntent === 'lock_command';
         if (extraction.deal.trade !== 'other') explicitTrade.current = next.trade;
         else if (!previous) explicitTrade.current = selectedTrade.current;
         record(next);

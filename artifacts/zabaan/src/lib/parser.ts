@@ -6,10 +6,7 @@ import { normalizeNativeScript } from '@/lib/native-script';
 import { markCalculatedRemainder } from '@/lib/rulesEngine';
 import { formatDeadlineDisplay, parseDeadlineTemporal, resolveDeadline } from '@/lib/deadlineResolver';
 export { normalizeSpeech } from '@/lib/spoken-numbers';
-// Parse-only provenance: inferred values may be recalculated; explicit values never are.
-// This is deliberately not serialized into the immutable agreement/hash or localStorage.
-interface Evidence { inferredTotal: boolean; inferred: Set<string>; percent?: number }
-const evidence = new WeakMap<DealTerms, Evidence>();
+import { balanceDraft, evidence, inferredBalance, type Evidence } from './paymentDraft';
 function contractorName(transcript: string): string | undefined {
  const honorific = transcript.match(/([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:garu|గారు|bhaiya|bhai|anna|ji|భాయ్|భయ్యా|भैया|भाई|जी|mestri|మేస్త్రి|मिस्त्री|mistri|sir|అన్న)(?=\s|[,.!।]|$)/iu)?.[1];
  const comma = transcript.match(/^\s*([\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+)?)\s*,/u)?.[1];
@@ -234,7 +231,7 @@ export function parseTranscript(transcript: string, trade: Trade, previous?: Dea
   const advance = terms.milestones.find(m => m.id === 'advance');
   const balance = terms.milestones.find(m => m.id === 'on-completion');
   const sum = terms.milestones.reduce((sum, m) => sum + m.amount, 0);
-  if (advance && balance && advance.amount >= 500 && balance.amount >= 500 && terms.totalAmount < Math.max(advance.amount, balance.amount)) {
+  if (advance && balance && terms.totalAmount < 500 && advance.amount >= 500 && balance.amount >= 500 && terms.totalAmount < Math.max(advance.amount, balance.amount)) {
    // Recover a fragmented total only; genuine conflicting totals remain auditable.
    const genuine = prices.filter(m => m.kind === 'total' && m.amount >= Math.max(advance.amount, balance.amount)).at(-1)?.amount
     ?? (previous && !priorEvidence?.inferredTotal && previous.totalAmount >= Math.max(advance.amount, balance.amount) ? previous.totalAmount : undefined);
@@ -276,9 +273,14 @@ export function editDraft(previous: DealTerms, patch: DraftPatch): DealTerms {
   }
  }
  const prior = evidence.get(previous);
- evidence.set(next, { inferredTotal: patch.totalAmount === undefined && (prior?.inferredTotal ?? false), inferred: patch.milestones ? new Set() : new Set(prior?.inferred), percent: patch.milestones ? undefined : prior?.percent });
+ const inferred = new Set(prior?.inferred);
+ const changed = (id: string) => next.milestones.find(m => m.id === id)?.amount !== previous.milestones.find(m => m.id === id)?.amount;
+ for (const id of inferred) if (changed(id)) inferred.delete(id);
+ const derive = (inferredBalance(previous) && !changed('on-completion')) ||
+   (next.milestones.length === 1 && next.milestones[0]?.id === 'advance');
+ balanceDraft(next, { inferredTotal: patch.totalAmount === undefined && (prior?.inferredTotal ?? false), inferred, percent: changed('advance') ? undefined : prior?.percent }, derive);
  return next;
 }
 export function englishSummary(terms: DealTerms): string {
- return `${terms.contractorName}: ${terms.scope}. Total ₹${terms.totalAmount.toLocaleString('en-IN')}. Materials: ${terms.materialOwner ?? 'not stated'}. Finish: ${formatDeadlineDisplay(terms.deadline, terms.resolvedDeadline) || 'not stated'}.`;
+ return `${terms.contractorName}: ${terms.scope}. Total ₹${terms.totalAmount.toLocaleString('en-IN')}. Materials: ${terms.materialOwner ?? (terms.materialsNotApplicable ? 'Service-only' : 'not stated')}. Finish: ${formatDeadlineDisplay(terms.deadline, terms.resolvedDeadline) || 'not stated'}.`;
 }

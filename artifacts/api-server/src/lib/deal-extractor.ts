@@ -10,6 +10,7 @@ export type ExtractedTrade =
   | "domestic_help"
   | "tailoring"
   | "catering"
+  | "events_services"
   | "delivery"
   | "other";
 export type ExtractedMaterialsOwnership = "homeowner" | "contractor" | null;
@@ -73,23 +74,29 @@ Rules:
    - "non_deal_noise": filler/chatter with no job, service, or deal terms.
 2. Spoken numbers & open-trade scope:
    - Convert spoken numbers in any Indian language to exact numeric rupees ("four fifty" -> 450, "eighteen hundred" -> 1800, "twenty two thousand" -> 22000, "बाईस हजार" -> 22000, "ఇరవై రెండు వేలు" -> 22000). NEVER confuse room counts, coats, or durations ("two BHK", "three coats", "five days") with rupee amounts.
-   - Classify "trade" into: "painting", "plumbing", "electrical", "carpentry", "ac_repair", "civil", "auto_cab", "domestic_help", "tailoring", "catering", "delivery", "other".
+   - Classify "trade" into: "painting", "plumbing", "electrical", "carpentry", "ac_repair", "civil", "auto_cab", "domestic_help", "tailoring", "catering", "delivery", "events_services", "other".
+   - Photography, videography, decoration and event work belong to events_services. Use catering or tailoring for those specific event services. Passenger transport is auto_cab.
+   - A bare quoted number is the price even WITHOUT ₹ or currency words. Extract it into total, not just workScope or completion. Examples: Auto fare 450 to Electronic City -> total 450; charge 250 -> total 250; total 3500 -> total 3500; bathroom tap and pipe replacement 2,400, spares extra, tomorrow 6 PM -> total 2400. Never count 2BHK, 6 PM, addresses, phone digits or quantities. Return quotedPrice as independent evidence of the stated overall quote only (never advance, split payment, or an unchanged prior total).
    - NEVER default unknown trades to "Painting Work". Extract a concise 2-6 word "workScope" stripping greetings, prices, and fillers (e.g., "AC gas refill", "Auto to Electronic City", "Wardrobe repair"). For mic_check/non_deal_noise return workScope: "" and total: null.
 3. Self-corrections & repeated mentions (LATEST-WINS):
    - "₹25,000 no wait ₹22,000" -> total: 22000. Repeating "₹1,000 advance" three times -> advance: 1000, NOT 3000.
-4. Trade-aware materials ownership:
-   - Negated/first-person: "owner नहीं लेगा, मैं ले लूँगा मेरे तरफ से" / "owner kaadu, paint nene thestha" -> "contractor"; "owner buys" / "labour only" / "sirf mazdoori" -> "homeowner".
-   - For physical-material trades (painting, plumbing, electrical, carpentry, ac_repair, civil, tailoring, catering, other): if materials are NOT mentioned, return "materialsOwnership": null and "materialsNotApplicable": false. NEVER guess.
-   - ONLY for pure transport/service trades ("auto_cab", "delivery", "domestic_help") when materials are unmentioned, set "materialsOwnership": null and "materialsNotApplicable": true.
+4. Classify the pricing of parts, supplies or materials, not who physically goes shopping. This MUST be decided even if the word 'materials' is absent.
+   - "owner_buys" = customer bears extra charges or provides materials. Examples: spares extra, parts separate, labour only, material alag se, మెటీరియల్ మాదే, owner buys, sirf mazdoori. "Bathroom tap and pipe replacement 2,400, spares extra, finish tomorrow by 6 PM" -> materialsOwnership: "owner_buys", total: 2400, relativeDays: 1, time24: "18:00". 'Extra' is explicit exclusion, NOT unknown.
+   - "contractor_includes" = included in quote or contractor provides: material included, with paint, samaan sahit, owner नहीं लेगा मैं ले लूँगा मेरे तरफ से, owner kaadu paint nene thestha. Respect corrections and negations.
+   - null ONLY when no inclusion, exclusion or ownership is expressed. For physical jobs with unstated ownership set materialsNotApplicable false.
+   - ONLY for pure transport/service trades ("auto_cab", "delivery", "domestic_help", or service-only events_services such as photography or videography without supplies) when materials are unmentioned, set "materialsOwnership": null and "materialsNotApplicable": true.
 5. Explicit completion vs. relative remainder (ZERO LLM MATH):
+   - A single advance is NOT the total. For total 3500, 1000 advance today return total 3500, advance 1000, completion null. For AC gas refill 3000 total, 4000 advance keep both as spoken even if impossible. On an advance correction NEVER echo the old balance.
    - NEVER invent or fix bad arithmetic. If an explicit completion/balance number is stated and not retracted, return that exact number in "completion" and "completionIsRelativeRemainder": false.
    - If the speaker states a relative remainder ("మిగతా amount", "बाकी पैसा", "bacha hua", "remaining amount", "rest of the amount") OR retracts a misspoken balance number with "sorry"/"नहीं"/"కాదు" followed by a remainder phrase, DISCARD the retracted number (do NOT put it in "midWork" or "completion"), set "completion": null and "completionIsRelativeRemainder": true.
 6. Phone number tail correction: if a 10-digit Indian mobile number is followed by corrected ending digits with "sorry" (e.g., "9105622888 ... 228888 sorry"), apply the tail correction ("9105228888").
 7. Semantic deadline & structured temporal extraction:
-   - Map immediate completion terms ("on arrival", "on delivery", "on drop", "same day", "today", "aaj", "eroju") to deadline: "today" with deadlineTemporal.relativeDays: 0.
+   - For a same-day ride, payment on reaching the destination (pay on arrival, on arrival, దిగినప్పుడు ఇస్తాను, diginappudu, pahunchne par, पहुँचने पर) means deadline: "on arrival", deadlineTemporal.relativeDays: 0. Preserve any explicitly different travel date.
+   - Map other immediate completion terms ("on delivery", "on drop", "same day", "today", "aaj", "eroju") to deadline: "today" with deadlineTemporal.relativeDays: 0.
    - Return deadline: null and deadlineTemporal: null for vague terms like "on completion" on multi-day jobs.
    - Always keep the spoken deadline text in "deadline" alongside "deadlineTemporal". NEVER calculate calendar dates or guess the current year.
 8. Semantic lock intent ("voiceLockRequested"):
+   - Understand ASR spacing and punctuation: Lockit., lock it, lock chey, lock cheyy, lock చేయి, lock kar do are affirmative commands even at the end of a new quote. Retain all agreement fields, use new_deal and voiceLockRequested true. Never lock for negations, questions or hypothetical commands.
    - Set "voiceLockRequested": true ONLY when the speaker naturally commands to lock/seal/confirm/finalize the deal in any language ("lock it", "lock the deal", "seal it", "pakka karo", "पक्का करो", "लॉक करो", "lock cheyyi", "ఖరారు చేయి", etc.). Otherwise false.
 9. Non-destructive Step 02 follow-up extraction:
    - When an existingDeal JSON is provided, extract ONLY the fields explicitly added or changed in the new utterance, leaving all unmentioned fields as null (and workScope: "", trade: "other" if unchanged). If the follow-up introduces a new deadline, populate the new deadline and deadlineTemporal completely.
@@ -97,16 +104,17 @@ Rules:
 {
   "utteranceIntent": "new_deal" | "correction" | "lock_command" | "mic_check" | "non_deal_noise",
   "detectedLanguage": "te-IN" | "hi-IN" | "en-IN",
-  "trade": "painting" | "plumbing" | "electrical" | "carpentry" | "ac_repair" | "civil" | "auto_cab" | "domestic_help" | "tailoring" | "catering" | "delivery" | "other",
+  "trade": "painting" | "plumbing" | "electrical" | "carpentry" | "ac_repair" | "civil" | "auto_cab" | "domestic_help" | "tailoring" | "catering" | "delivery" | "events_services" | "other",
   "workScope": string,
   "contractorName": string | null,
   "ownerPhone": "10 digits only if spoken, else null",
   "total": number | null,
+  "quotedPrice": number | null,
   "advance": number | null,
   "midWork": number | null,
   "completion": number | null,
   "completionIsRelativeRemainder": boolean,
-  "materialsOwnership": "homeowner" | "contractor" | null,
+  "materialsOwnership": "owner_buys" | "contractor_includes" | null,
   "materialsNotApplicable": boolean,
   "voiceLockRequested": boolean,
   "deadline": string | null,
@@ -173,6 +181,7 @@ const VALID_TRADES = new Set<ExtractedTrade>([
   "tailoring",
   "catering",
   "delivery",
+  "events_services",
   "other",
 ]);
 
@@ -182,6 +191,8 @@ function sanitizeTrade(value: unknown): ExtractedTrade {
   if (VALID_TRADES.has(normalized as ExtractedTrade)) {
     return normalized as ExtractedTrade;
   }
+  if (new Set(["photography", "videography", "events", "decoration"]).has(normalized)) return "events_services";
+  if (normalized === "transport") return "auto_cab";
   if (normalized === "civil_work") return "civil";
   if (normalized === "ac" || normalized === "ac_service") return "ac_repair";
   if (normalized === "auto" || normalized === "cab" || normalized === "taxi") return "auto_cab";
@@ -192,8 +203,8 @@ function sanitizeTrade(value: unknown): ExtractedTrade {
 function sanitizeMaterialsOwnership(value: unknown): ExtractedMaterialsOwnership {
   if (typeof value !== "string") return null;
   const normalized = value.trim().toLowerCase();
-  if (normalized === "homeowner" || normalized === "owner") return "homeowner";
-  if (normalized === "contractor") return "contractor";
+  if (normalized === "homeowner" || normalized === "owner" || normalized === "owner_buys") return "homeowner";
+  if (normalized === "contractor" || normalized === "contractor_includes") return "contractor";
   return null;
 }
 
@@ -290,9 +301,10 @@ export function sanitizeExtractedDeal(
   const materialsOwnership = sanitizeMaterialsOwnership(obj.materialsOwnership);
   const materialsNotApplicable =
     materialsOwnership === null &&
-    SERVICE_ONLY_TRADES.has(trade) &&
-    (obj.materialsNotApplicable === true || obj.materialsNotApplicable === undefined);
-  const total = sanitizePositiveNumber(obj.total);
+    (SERVICE_ONLY_TRADES.has(trade) || (trade === "events_services" &&
+      (obj.materialsNotApplicable === true || obj.trade === "photography" || obj.trade === "videography")));
+  const total = sanitizePositiveNumber(obj.total) ?? sanitizePositiveNumber(obj.quotedPrice)
+    ?? sanitizePositiveNumber(obj.totalAmount) ?? sanitizePositiveNumber(obj.fare) ?? sanitizePositiveNumber(obj.charge);
   const advance = sanitizePositiveNumber(obj.advance);
   const midWork = sanitizePositiveNumber(obj.midWork);
   const completion = sanitizePositiveNumber(obj.completion);

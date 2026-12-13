@@ -1,7 +1,7 @@
 export type MoneyRole = 'total' | 'advance' | 'progress' | 'balance' | 'unknown';
 export interface MoneyMention { amount: number; kind: MoneyRole; label: string; percent: boolean; currency: boolean }
 const clauseBreak = /[.!?।,;\n]+|(?<![\p{L}\p{M}])(?:sorry|no\s+wait|actually|नहीं\s+नहीं|nahi\s+nahi|का\s+मतलब|matlab|मतलब|కాదు\s+కాదు|kaadu\s+kaadu|ledhu\s+ledhu|kaadu)(?![\p{L}\p{M}])/iu;
-const total = 'total|final|full|deal|package|quote|estimate|rate|cost|budget|mottam|mottham|motham|poora|kul|hota|మొత్తం|టోటల్|ఫైనల్|कुल|पूरा|होता|फाइनल|टोटल';
+const total = 'total|fare|charge|final|full|deal|package|quote|estimate|rate|cost|budget|mottam|mottham|motham|poora|kul|hota|మొత్తం|టోటల్|ఫైనల్|कुल|पूरा|होता|फाइनल|टोटल';
 const advance = 'advance|token|booking|initial|upfront|first|ippudu|ipudu|mundu|abhi|ab|pehle|starting|అడ్వాన్స్|ఎడ్వాన్స్|ముందుగా|ముందు|ఇప్పుడు|एडवांस|अडवांस|अग्रिम|पहले|अभी|अब';
 const balance = 'balance|remaining|rest|after completion|on completion|after work|completion|later|work ayyaka|pani ayyaka|taruvatha|tarvata|kaam hone ke baad|kaam ke baad|baad mein|baad me|last|finish hone par|(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\\s+(?:pay|roju|ko)|బ్యాలెన్స్|మిగిలిన|మిగతా|migatha|పూర్తయ్యాక|అయ్యాక|తర్వాత|బాకీ|baaki|बाकी|बचा\\s*हुआ|bacha\\s*hua|काम होने के बाद|काम के बाद|बाद में|खत्म(?: होने पर)?|अंत|after';
 const progress = 'after wiring|wiring ke baad|వైరింగ్\\s*(?:తర్వాత|అయ్యాక)|वायरिंग\\s*के\\s*बाद|పుట్టీ\\s*తర్వాత|after putty|halfway|aadha kaam|आधा काम|madhyalo|మధ్యలో|second coat|after primer|बीच में|at\\s+50%|50%\\s*(?:work|done|kaam|काम)';
@@ -15,7 +15,7 @@ const cues = new RegExp(`(?<![\\p{L}\\p{M}])(?:${total}|${advance}|after complet
 const isTotal = new RegExp(`^(?:${total})$`);
 const isAdvance = new RegExp(`^(?:${advance})$`);
 const isBalance = new RegExp(`^(?:${balance})$`);
-const nonPriceUnit = /^\s*(?:bhk|bathrooms?|rooms?|coats?|days?|weeks?|sq\.?\s*ft|sqft|square feet|bags?|litres?|liters?|రోజు|రోజుల్లో|दिन|हफ्ते|तारीख|tarikh|st\b|nd\b|rd\b|th\b|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![\p{L}\p{M}])/u;
+const nonPriceUnit = /^\s*(?:am|pm|bhk|bathrooms?|rooms?|coats?|days?|weeks?|sq\.?\s*ft|sqft|square feet|bags?|litres?|liters?|రోజు|రోజుల్లో|दिन|हफ्ते|तारीख|tarikh|st\b|nd\b|rd\b|th\b|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![\p{L}\p{M}])/u;
 
 export function moneyMentions(text: string): MoneyMention[] {
  const amounts = Array.from(text.matchAll(/(?<![\p{L}\p{M}\d/.-])\d+(?:\.\d+)?(?!\d|[/-]\d|\.\d)/gu)).filter(m => {

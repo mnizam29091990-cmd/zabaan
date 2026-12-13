@@ -1,5 +1,5 @@
-import type { DealTerms, Language, MaterialOwner, Milestone, Trade } from '@/types/deal';
-import { markCalculatedRemainder } from '@/lib/rulesEngine';
+import type { DealTerms, Language, MaterialOwner, Trade } from '@/types/deal';
+import { inferredBalance, mergePayments } from './paymentDraft';
 import {
   parseDeadlineTemporal,
   resolveDeadline,
@@ -18,6 +18,7 @@ export type ExtractedTrade =
   | 'domestic_help'
   | 'tailoring'
   | 'catering'
+  | 'events_services'
   | 'delivery'
   | 'other';
 
@@ -76,6 +77,7 @@ const TRADE_MAP: Record<ExtractedTrade, Trade> = {
   tailoring: 'Tailoring',
   catering: 'Catering',
   delivery: 'Delivery',
+  events_services: 'Events & Services',
   other: 'Other',
 };
 
@@ -91,6 +93,7 @@ const REVERSE_TRADE_MAP: Record<Trade, ExtractedTrade> = {
   Tailoring: 'tailoring',
   Catering: 'catering',
   Delivery: 'delivery',
+  'Events & Services': 'events_services',
   Other: 'other',
 };
 
@@ -117,6 +120,8 @@ export function dealTermsToPreviousPayload(terms: DealTerms, language: Language)
     advance,
     midWork,
     completion,
+    ...(inferredBalance(terms) ? { completionIsRelativeRemainder: true } : {}),
+    ...(terms.materialsNotApplicable ? { materialsNotApplicable: true } : {}),
     materialsOwnership:
       terms.materialOwner === 'Homeowner'
         ? 'homeowner'
@@ -164,82 +169,13 @@ export function applyExtractedDeal(
   const ownerPhone = extracted.ownerPhone ?? previous?.ownerPhone;
   const totalAmount = extracted.total ?? previous?.totalAmount ?? 0;
   const materialOwner = mapMaterialOwner(extracted.materialsOwnership, previous);
-  const materialsNotApplicable =
-    materialOwner === null &&
-    (SERVICE_ONLY_TRADES.has(mappedTrade)
-      ? extracted.materialsNotApplicable !== false
-      : extracted.materialsNotApplicable === true && SERVICE_ONLY_TRADES.has(mappedTrade)) ||
-    (materialOwner === null && Boolean(previous?.materialsNotApplicable) && SERVICE_ONLY_TRADES.has(mappedTrade));
+  const materialsNotApplicable = materialOwner === null && (
+    SERVICE_ONLY_TRADES.has(mappedTrade) || (mappedTrade === 'Events & Services' &&
+      (extracted.materialsNotApplicable === true || (extracted.trade === 'other' && previous?.materialsNotApplicable)))
+  );
   const rawDeadline = extracted.deadline?.trim() ?? '';
   const sanitizedDeadline = /^on\s+completion$/iu.test(rawDeadline) ? '' : rawDeadline;
   const deadline = sanitizedDeadline || previous?.deadline || '';
-
-  const hasExtractedMilestones =
-    extracted.advance !== null ||
-    extracted.midWork !== null ||
-    extracted.completion !== null ||
-    extracted.completionIsRelativeRemainder === true;
-
-  let milestones: Milestone[];
-  let remainderNote: { total: number; deducted: number; completion: number } | undefined;
-
-  if (hasExtractedMilestones) {
-    const prevAdvance = previous?.milestones.find(m => m.id === 'advance')?.amount ?? null;
-    const prevMidWork = previous?.milestones.find(m => m.id !== 'advance' && m.id !== 'on-completion')?.amount ?? null;
-    const prevCompletion = previous?.milestones.find(m => m.id === 'on-completion')?.amount ?? null;
-
-    const effectiveAdvance = extracted.advance ?? (previous ? prevAdvance : null);
-    const effectiveMidWork = extracted.midWork ?? (previous ? prevMidWork : null);
-    const effectiveCompletion = extracted.completionIsRelativeRemainder
-      ? null
-      : (extracted.completion ?? (previous ? prevCompletion : null));
-
-    milestones = [];
-    if (effectiveAdvance !== null && effectiveAdvance > 0) {
-      milestones.push({ id: 'advance', label: 'Advance', amount: effectiveAdvance, status: 'Pending' });
-    }
-    if (effectiveMidWork !== null && effectiveMidWork > 0) {
-      milestones.push({ id: 'mid-work', label: 'Mid-work', amount: effectiveMidWork, status: 'Pending' });
-    }
-    if (effectiveCompletion !== null && effectiveCompletion > 0) {
-      milestones.push({ id: 'on-completion', label: 'On completion', amount: effectiveCompletion, status: 'Pending' });
-    } else if (
-      effectiveCompletion === null &&
-      extracted.completionIsRelativeRemainder === true &&
-      totalAmount > 0 &&
-      effectiveAdvance !== null &&
-      effectiveAdvance >= 0 &&
-      effectiveAdvance < totalAmount
-    ) {
-      const deducted = Math.round((effectiveAdvance + (effectiveMidWork ?? 0)) * 100) / 100;
-      if (deducted < totalAmount) {
-        const computedCompletion = Math.round((totalAmount - deducted) * 100) / 100;
-        milestones.push({
-          id: 'on-completion',
-          label: 'On completion',
-          amount: computedCompletion,
-          status: 'Pending',
-        });
-        remainderNote = { total: totalAmount, deducted, completion: computedCompletion };
-      }
-    }
-  } else if (totalAmount > 0 && !previous) {
-    // Deterministic single-payment deal (zero advance, no mid-work, no explicit conflicting split)
-    milestones = [{ id: 'on-completion', label: 'On completion', amount: totalAmount, status: 'Pending' }];
-  } else if (previous) {
-    if (
-      extracted.total !== null &&
-      extracted.total !== previous.totalAmount &&
-      previous.milestones.length === 1 &&
-      previous.milestones[0]?.id === 'on-completion'
-    ) {
-      milestones = [{ ...previous.milestones[0], amount: totalAmount }];
-    } else {
-      milestones = previous.milestones.map(m => ({ ...m }));
-    }
-  } else {
-    milestones = [];
-  }
 
   const terms: DealTerms = {
     homeownerName: previous?.homeownerName ?? 'Homeowner',
@@ -250,7 +186,7 @@ export function applyExtractedDeal(
     materialOwner,
     detectedLanguage: extracted.detectedLanguage,
     deadline,
-    milestones,
+    milestones: [],
   };
   if (materialsNotApplicable) terms.materialsNotApplicable = true;
   if (ownerPhone) terms.ownerPhone = ownerPhone;
@@ -269,6 +205,6 @@ export function applyExtractedDeal(
     if (previous.resolvedDeadlineIso) terms.resolvedDeadlineIso = previous.resolvedDeadlineIso;
   }
 
-  if (remainderNote) markCalculatedRemainder(terms, remainderNote);
+  mergePayments(terms, previous, extracted);
   return terms;
 }
