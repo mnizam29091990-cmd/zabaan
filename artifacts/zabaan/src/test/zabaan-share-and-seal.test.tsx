@@ -143,6 +143,40 @@ describe('Direct WhatsApp, Native PNG Sharing, and 1-Tap Tamper UX', () => {
     return { createObjectURL, revokeObjectURL };
   }
 
+  it('selects the exact clipboard proof in the verification dialog when copying is blocked', async () => {
+    mockCanvasPng();
+    const writeText = vi.fn().mockRejectedValueOnce(new DOMException('Blocked', 'NotAllowedError'))
+      .mockResolvedValueOnce(undefined);
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+    render(
+      <ZabaanProvider>
+        <LockedHarness text="Ramesh garu, 2BHK painting, total 22000, advance 5000, balance 17000, labour only, Sunday" />
+      </ZabaanProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Load Deal' }));
+    fireEvent.click(screen.getByRole('button', { name: /Both Parties Confirm/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Copy Hash & Verify/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    const copy = dialog.getByRole('button', { name: 'Copy hash & payload' });
+    fireEvent.click(copy);
+    const field = await dialog.findByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Hash and canonical agreement payload',
+    });
+    expect(field).toHaveFocus();
+    expect(field.readOnly).toBe(true);
+    const selected = field.value.slice(field.selectionStart, field.selectionEnd);
+    const [deal] = JSON.parse(localStorage.getItem('zabaan-deals-v1')!);
+    expect(selected).toBe(`${deal.hash}\n${deal.payload}`);
+    expect(writeText).toHaveBeenNthCalledWith(1, selected);
+    expect(await dialog.findByText(/Verified — payload matches/)).toBeVisible();
+
+    fireEvent.click(copy);
+    await dialog.findByText('Copied hash & payload');
+    expect(writeText).toHaveBeenNthCalledWith(2, selected);
+    expect(field).not.toBeInTheDocument();
+    expect(dialog.queryByText(/Clipboard unavailable/)).toBeNull();
+  });
+
   it('builds a direct wa.me/91 link when owner phone is spoken and renders the PNG preview + Download PNG fallback', async () => {
     const { revokeObjectURL } = mockCanvasPng();
     const { unmount } = render(

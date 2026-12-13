@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { useZabaan } from '@/context/zabaan-context';
 import { sha256 } from '@/lib/cryptoHash';
@@ -40,12 +41,56 @@ import { downloadReceipt, generateReceiptArtifact, receiptFilename } from '@/lib
 
 type HashCheck = 'idle' | 'checking' | 'verified' | 'altered' | 'unavailable';
 
+function CopyProof({ proof }: { proof: string }) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(proof);
+      setStatus('copied');
+    } catch {
+      setStatus('manual');
+      // A repeated failure won't remount the autofocus field.
+      field.current?.focus();
+      field.current?.select();
+    }
+  }
+
+  return (
+    <>
+      <Button variant="outline" className="h-auto w-full whitespace-normal py-2" onClick={copy}>
+        <Copy />
+        {status === 'copied' ? 'Copied hash & payload' : 'Copy hash & payload'}
+      </Button>
+      {status === 'manual' && (
+        <>
+          <p role="status" className="text-xs text-muted-foreground">
+            Clipboard unavailable. Copy the selected proof with Ctrl+C, ⌘C, or your device’s Copy menu.
+          </p>
+          <Textarea
+            ref={field}
+            aria-label="Hash and canonical agreement payload"
+            readOnly
+            autoFocus
+            spellCheck={false}
+            rows={5}
+            className="min-w-0 select-text font-mono text-xs md:text-xs"
+            value={proof}
+            onFocus={(event) => event.currentTarget.select()}
+            onClick={(event) => event.currentTarget.select()}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
 export function LockedCard() {
   const { locked, tier, newDeal, advanceMilestone, setMilestoneStatus } = useZabaan();
   const [proofOpen, setProofOpen] = useState(false);
   const [tamperOpen, setTamperOpen] = useState(false);
   const [verification, setVerification] = useState('');
-  const [copied, setCopied] = useState(false);
   const [hashCheck, setHashCheck] = useState<HashCheck>('idle');
   const [paying, setPaying] = useState<Milestone | null>(null);
 
@@ -143,15 +188,6 @@ export function LockedCard() {
       );
     } catch {
       setVerification('Verification unavailable in this browser.');
-    }
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(`${hash}\n${payload}`);
-      setCopied(true);
-    } catch {
-      setVerification('Clipboard unavailable. Select and copy the proof below.');
     }
   }
 
@@ -520,14 +556,7 @@ export function LockedCard() {
           <code className="proof-code min-w-0 break-all rounded border bg-card p-3 font-mono text-xs">
             {hash}
           </code>
-          <Button
-            variant="outline"
-            className="h-auto w-full whitespace-normal py-2"
-            onClick={() => void copy()}
-          >
-            <Copy />
-            {copied ? 'Copied hash & payload' : 'Copy hash & payload'}
-          </Button>
+          <CopyProof proof={`${hash}\n${payload}`} />
           <ProofSimulation payload={payload} hash={hash} />
           <details className="min-w-0">
             <summary className="cursor-pointer text-xs font-semibold">
