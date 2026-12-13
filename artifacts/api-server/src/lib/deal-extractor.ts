@@ -380,16 +380,21 @@ export interface ExtractDealInput {
 export async function extractDealFromTranscript(
   input: ExtractDealInput,
   fetchImpl: typeof fetch = fetch,
+  reportFallback?: (reason: string) => void,
 ): Promise<ExtractDealResult> {
+  function fallback(reason: string): ExtractDealResult {
+    reportFallback?.(reason);
+    return { fallback: true, extractionEngine: "stage0-fallback" };
+  }
   const apiKey = process.env.SARVAM_API_KEY?.trim() ?? "";
   const voiceProvider = process.env.VOICE_PROVIDER?.trim().toLowerCase();
   if (!apiKey || voiceProvider === "webspeech") {
-    return { fallback: true, extractionEngine: "stage0-fallback" };
+    return fallback(voiceProvider === "webspeech" ? "cloud_disabled" : "cloud_unconfigured");
   }
 
   const transcript = typeof input.transcript === "string" ? input.transcript.trim() : "";
   if (!transcript) {
-    return { fallback: true, extractionEngine: "stage0-fallback" };
+    return fallback("empty_input");
   }
 
   const languageHint = typeof input.language_code === "string" ? input.language_code.trim() : undefined;
@@ -431,7 +436,7 @@ export async function extractDealFromTranscript(
     });
 
     if (!response.ok) {
-      return { fallback: true, extractionEngine: "stage0-fallback" };
+      return fallback(`provider_http_${response.status}`);
     }
 
     const data = (await response.json()) as {
@@ -440,12 +445,12 @@ export async function extractDealFromTranscript(
     const content = data?.choices?.[0]?.message?.content;
     const sanitized = parseAndSanitizeModelContent(content, languageHint, transcript);
     if (!sanitized) {
-      return { fallback: true, extractionEngine: "stage0-fallback" };
+      return fallback("invalid_model_output");
     }
 
     return { fallback: false, extractionEngine: "sarvam-105b", deal: sanitized };
-  } catch {
-    return { fallback: true, extractionEngine: "stage0-fallback" };
+  } catch (error) {
+    return fallback(controller.signal.aborted ? "provider_timeout" : error instanceof SyntaxError ? "invalid_provider_json" : "provider_error");
   } finally {
     clearTimeout(timer);
   }

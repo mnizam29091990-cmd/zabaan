@@ -5,12 +5,13 @@ export type VoiceProviderName = 'sarvam' | 'wispr' | 'webspeech';
 export type ExtractionEngine = 'sarvam-105b' | 'stage0-fallback';
 
 export type ExtractDealResponse =
-  | { fallback: true; extractionEngine: 'stage0-fallback' }
+  | { fallback: true; extractionEngine: 'stage0-fallback'; fallbackReason: string }
   | { fallback: false; extractionEngine: 'sarvam-105b'; deal: ExtractedDeal };
 
 export const EXTRACT_DEAL_TIMEOUT_MS = 7_000;
 
 export interface VoiceConfig {
+  fallbackReason?: string;
   cloudSttAvailable: boolean;
   cloudTtsAvailable: boolean;
   provider: VoiceProviderName;
@@ -85,13 +86,13 @@ export function normalizeUploadMeta(rawMime: string | undefined): {
 }
 
 export async function fetchVoiceConfig(): Promise<VoiceConfig> {
-  if (typeof fetch !== 'function') return DEFAULT_VOICE_CONFIG;
+  if (typeof fetch !== 'function') return { ...DEFAULT_VOICE_CONFIG, fallbackReason: 'fetch_unavailable' };
   try {
     const response = await fetch(apiUrl('api/voice-config'), {
       method: 'GET',
       headers: { Accept: 'application/json' },
     });
-    if (!response.ok) return DEFAULT_VOICE_CONFIG;
+    if (!response.ok) return { ...DEFAULT_VOICE_CONFIG, fallbackReason: `config_http_${response.status}` };
     const data = (await response.json()) as Partial<VoiceConfig>;
     const provider: VoiceProviderName =
       data.provider === 'sarvam' || data.provider === 'wispr' || data.provider === 'webspeech'
@@ -102,8 +103,8 @@ export async function fetchVoiceConfig(): Promise<VoiceConfig> {
       cloudTtsAvailable: Boolean(data.cloudTtsAvailable),
       provider,
     };
-  } catch {
-    return DEFAULT_VOICE_CONFIG;
+  } catch (error) {
+    return { ...DEFAULT_VOICE_CONFIG, fallbackReason: error instanceof SyntaxError ? 'invalid_config' : 'config_network_error' };
   }
 }
 
@@ -174,6 +175,16 @@ export async function requestCloudTts(
   }
 }
 
+function local(fallbackReason: string): ExtractDealResponse {
+  return { fallback: true, extractionEngine: 'stage0-fallback', fallbackReason };
+}
+
+// Never forward provider text, request bodies or arbitrary error messages to the clipboard.
+function safeReason(value: unknown): string {
+  return typeof value === 'string' && /^(?:cloud_disabled|cloud_unconfigured|empty_input|provider_http_\d{3}|invalid_model_output|provider_timeout|invalid_provider_json|provider_error|server_error|timeout)$/.test(value)
+    ? value : 'server_fallback';
+}
+
 export async function extractDealWithCloud(
   params: {
     transcript: string;
@@ -184,13 +195,13 @@ export async function extractDealWithCloud(
   signal?: AbortSignal,
 ): Promise<ExtractDealResponse> {
   if (typeof fetch !== 'function' || !params.transcript.trim()) {
-    return { fallback: true, extractionEngine: 'stage0-fallback' };
+    return local(!params.transcript.trim() ? 'empty_input' : 'fetch_unavailable');
   }
   const controller = new AbortController();
   const onCallerAbort = () => controller.abort();
   if (signal) {
     if (signal.aborted) {
-      return { fallback: true, extractionEngine: 'stage0-fallback' };
+      return local('aborted');
     }
     signal.addEventListener('abort', onCallerAbort, { once: true });
   }
@@ -209,22 +220,23 @@ export async function extractDealWithCloud(
       }),
       signal: controller.signal,
     });
-    if (!response.ok) return { fallback: true, extractionEngine: 'stage0-fallback' };
+    if (!response.ok) return local(`http_${response.status}`);
     const data = (await response.json()) as {
       fallback?: unknown;
+      fallbackReason?: unknown;
       extractionEngine?: unknown;
       deal?: unknown;
     };
-    if (data.fallback !== false || !data.deal || typeof data.deal !== 'object') {
-      return { fallback: true, extractionEngine: 'stage0-fallback' };
+    if (data?.fallback !== false || !data.deal || typeof data.deal !== 'object') {
+      return local(data?.fallback === true ? safeReason(data.fallbackReason) : 'invalid_response');
     }
     return {
       fallback: false,
       extractionEngine: 'sarvam-105b',
       deal: data.deal as ExtractedDeal,
     };
-  } catch {
-    return { fallback: true, extractionEngine: 'stage0-fallback' };
+  } catch (error) {
+    return local(signal?.aborted ? 'aborted' : controller.signal.aborted ? 'timeout' : error instanceof SyntaxError ? 'invalid_json' : 'network_error');
   } finally {
     clearTimeout(timer);
     if (signal) signal.removeEventListener('abort', onCallerAbort);

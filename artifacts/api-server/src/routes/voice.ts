@@ -97,20 +97,21 @@ router.post("/extract-deal", async (req: Request, res: Response) => {
     | undefined;
   const transcript = typeof body?.transcript === "string" ? body.transcript.trim() : "";
   if (!transcript) {
-    res.json({ fallback: true, extractionEngine: "stage0-fallback" });
+    res.json({ fallback: true, extractionEngine: "stage0-fallback", fallbackReason: "empty_input" });
     return;
   }
 
   try {
+    let fallbackReason: string | undefined;
     const result = await extractDealFromTranscript({
       transcript,
       language_code: typeof body?.language_code === "string" ? body.language_code : undefined,
       existingDeal: body?.existingDeal ?? body?.previousDeal,
-    });
-    res.json(result);
+    }, fetch, reason => { fallbackReason = reason; });
+    res.json(result.fallback ? { ...result, fallbackReason } : result);
   } catch {
     logger.warn("Semantic deal extraction failed; falling back to Stage 0 parser");
-    res.json({ fallback: true, extractionEngine: "stage0-fallback" });
+    res.json({ fallback: true, extractionEngine: "stage0-fallback", fallbackReason: "server_error" });
   }
 });
 

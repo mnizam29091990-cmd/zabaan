@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { localIntent, snapshot, type EngineProof } from '@/lib/engineProof';
 import { z } from 'zod';
 import { demoScenarios } from '@/data/demoScenarios';
 import { parseTranscript, englishSummary, editDraft, detectVoiceLockCommand, type DraftPatch } from '@/lib/parser';
@@ -101,6 +102,9 @@ interface ZabaanState {
   voiceStatus: VoiceStatus;
   voiceProvider: VoiceProviderName;
   extractionEngine: ExtractionEngine | null;
+  proof: EngineProof | null;
+  offline: boolean;
+  setOffline: (value: boolean) => void;
   cloudSttAvailable: boolean;
   speechAvailable: boolean;
   fallback: boolean;
@@ -151,7 +155,14 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   const [recording, setRecording] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
   const [voiceProvider, setVoiceProvider] = useState<VoiceProviderName>('webspeech');
-  const [extractionEngine, setExtractionEngine] = useState<ExtractionEngine | null>(null);
+  const [proof, setProof] = useState<EngineProof | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [cloudTts, setCloudTts] = useState(false);
+  const configReason = useRef('config_pending');
+  useEffect(() => {
+    setCloudTtsAvailable(!offline && cloudTts);
+    return () => setCloudTtsAvailable(false);
+  }, [offline, cloudTts]);
   const [cloudSttAvailable, setCloudSttAvailable] = useState(false);
   const [speechAvailable, setSpeechAvailable] = useState(false);
   const [fallback, setFallback] = useState(false);
@@ -262,7 +273,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
       cloudSttRef.current = config.cloudSttAvailable;
       setCloudSttAvailable(config.cloudSttAvailable);
       setVoiceProvider(config.provider);
-      setCloudTtsAvailable(config.cloudTtsAvailable);
+      setCloudTts(config.cloudTtsAvailable);
+      configReason.current = config.fallbackReason ?? 'cloud_disabled';
       if (
         config.cloudSttAvailable &&
         typeof navigator !== 'undefined' &&
@@ -327,7 +339,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError('');
     stopAudio();
-    if (!options?.speakConfirmation) {
+    if (!offline && !options?.speakConfirmation) {
       void confirmationChime();
     }
     try {
@@ -348,7 +360,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
         if (options?.speakConfirmation) {
           void generateReceiptArtifact(deal).catch(() => {});
           const prompt = voiceLockConfirmation(termsToLock, activeLanguage, options.detectedLanguage);
-          void speak(prompt.text, prompt.locale, prompt.fallback);
+          if (!offline) void speak(prompt.text, prompt.locale, prompt.fallback);
         }
       }
     } catch {
@@ -360,7 +372,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   }
 
   function auditPrompt(next: DealTerms, scenario?: DemoScenario, overrideLanguage?: Language) {
-    if (canLock(next) || isMicCheck(next)) return;
+    if (offline || canLock(next) || isMicCheck(next)) return;
     const activeLanguage = overrideLanguage ?? language;
     void refereeAudio(
       scenario?.id,
@@ -402,7 +414,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     auditPrompt(next, undefined, detectedLanguage);
   }
 
-  function processTextStage0(text: string, overrideLanguage?: Language) {
+  function processTextStage0(text: string, reason: string, start: number, overrideLanguage?: Language) {
     if (!text.trim()) return;
     cancelDemoPreview();
     const detectedLanguage =
@@ -416,6 +428,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     const previous = draft && !isMicCheck(draft) ? draft : undefined;
     const next = parseTranscript(text, trade, previous);
     const voiceLockRequested = detectVoiceLockCommand(text);
+    setProof(snapshot(start, 'stage0-fallback', reason, localIntent(next, previous, voiceLockRequested), next));
     applyParsedTerms(text, next, previous, detectedLanguage, voiceLockRequested);
   }
 
@@ -427,6 +440,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   ) {
     const trimmed = text.trim();
     if (!trimmed || extractionInFlightRef.current) return;
+    const start = performance.now();
     extractionInFlightRef.current = true;
     cancelDemoPreview();
 
@@ -448,7 +462,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
       if (signal?.aborted) return;
 
       if (!extraction.fallback) {
-        setExtractionEngine(extraction.extractionEngine);
+        const record = (terms?: DealTerms) => setProof(snapshot(start, extraction.extractionEngine, null, extraction.deal.utteranceIntent, terms));
 
         if (!previous && extraction.deal.utteranceIntent === 'mic_check') {
           const micTerms: DealTerms = {
@@ -461,6 +475,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
             deadline: '',
             milestones: [],
           };
+          record(micTerms);
           setDraft(micTerms);
           transcriptRef.current = trimmed;
           setTranscript(trimmed);
@@ -477,6 +492,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
             ((extraction.deal.total === null || extraction.deal.total <= 0) &&
               !extraction.deal.workScope.trim()))
         ) {
+          record();
           setError(EMPTY_DEAL_MESSAGE);
           toast.error(EMPTY_DEAL_MESSAGE);
           return;
@@ -495,12 +511,12 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
           extraction.deal.voiceLockRequested === true ||
           extraction.deal.utteranceIntent === 'lock_command' ||
           detectVoiceLockCommand(trimmed);
+        record(next);
         applyParsedTerms(trimmed, next, previous, detectedLanguage, voiceLockRequested);
         return;
       }
 
-      setExtractionEngine('stage0-fallback');
-      processTextStage0(trimmed, overrideLanguage);
+      processTextStage0(trimmed, extraction.fallbackReason, start, overrideLanguage);
     } finally {
       extractionInFlightRef.current = false;
     }
@@ -508,7 +524,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
 
   function processText(text: string, overrideLanguage?: Language) {
     if (!text.trim()) return;
-    if (cloudSttRef.current) {
+    if (!offline && cloudSttRef.current) {
       setFallback(false);
       setVoiceStatus('auditing');
       const hint =
@@ -522,7 +538,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
-    processTextStage0(text, overrideLanguage);
+    processTextStage0(text, offline ? 'manual_offline' : configReason.current, performance.now(), overrideLanguage);
   }
 
   function updateDraft(patch: DraftPatch) {
@@ -551,8 +567,11 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     const audit = () => {
       demoTimer.current = null;
       setDemoPlaying(false);
+      const start = performance.now();
       const next = parseTranscript(scenario.spoken, scenario.trade);
+      setProof(snapshot(start, 'stage0-fallback', offline ? 'manual_offline' : 'preset_demo', localIntent(next, undefined, false), next));
       setDraft(next);
+      if (offline) return;
       const audioId = demoScenarios.some(demoItem => demoItem.id === scenario.id) ? scenario.id : undefined;
       void refereeAudio(
         audioId,
@@ -572,13 +591,15 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
 
   function applyFix() {
     if (!demo || !terms) return;
+    const start = performance.now();
     const next = parseTranscript(demo.fix, trade, draftRef.current ?? terms);
+    setProof(snapshot(start, 'stage0-fallback', offline ? 'manual_offline' : 'preset_demo', localIntent(next, terms, false), next));
     setDraft(next);
     const mergedFixTranscript = `${transcriptRef.current}\n${demo.fix}`;
     transcriptRef.current = mergedFixTranscript;
     setTranscript(mergedFixTranscript);
     setEnglish(demo.fixEnglish);
-    void speak(language === 'tenglish' ? demo.teFixText : demo.hiFixText, localeFor(language), demo.fixEnglish);
+    if (!offline) void speak(language === 'tenglish' ? demo.teFixText : demo.hiFixText, localeFor(language), demo.fixEnglish);
     auditPrompt(next);
   }
 
@@ -800,7 +821,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     setError('');
     setLiveTranscript('');
 
-    if (cloudSttRef.current) {
+    if (!offline && cloudSttRef.current) {
       void startCloudRecording();
       return;
     }
@@ -808,6 +829,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     const browser = window as SpeechWindow;
     const Constructor = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
     if (!Constructor) {
+      if (offline) { setFallback(true); return; }
       setMicBlocked(true);
       setError('Live voice is unavailable in this browser. Please use Custom Text or Preset Demos below.');
       return;
@@ -820,6 +842,13 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
       setMicBlocked(true);
       setError(microphoneMessage('unavailable'));
       return;
+    }
+    if (offline) {
+      if (!('processLocally' in instance)) {
+        setFallback(true);
+        return;
+      }
+      instance.processLocally = true;
     }
     recognition.current = instance;
     latestSpeech.current = '';
@@ -957,8 +986,9 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
         recording,
         voiceStatus,
         voiceProvider,
-        extractionEngine,
-        cloudSttAvailable,
+        extractionEngine: proof?.extractionEngine ?? null,
+        proof, offline, setOffline,
+        cloudSttAvailable: !offline && cloudSttAvailable,
         speechAvailable,
         fallback,
         setFallback,
