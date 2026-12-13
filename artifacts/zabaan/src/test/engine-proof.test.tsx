@@ -50,6 +50,35 @@ it('times cloud extraction, reports the router intent and copies only audit meta
   expect(JSON.parse(writeText.mock.calls[0]![0])).toEqual(state.proof);
 });
 
+it('selects only audit metadata for manual copying when clipboard permission is denied', async () => {
+  const { fetcher } = await mount();
+  const writeText = vi.fn().mockRejectedValueOnce(new DOMException('Blocked', 'NotAllowedError'))
+    .mockResolvedValueOnce(undefined);
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+  fetcher.mockResolvedValueOnce(new Response('private error detail', { status: 503 }));
+  await act(async () => state.processText(text));
+  expect(state.terms?.totalAmount).toBe(22000);
+  fireEvent.click(screen.getByText('Engine Proof'));
+  const copy = screen.getByText('Copy Audit JSON');
+  fireEvent.click(copy);
+  const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Audit JSON' });
+  expect(screen.getByText(/Clipboard unavailable/)).toBeVisible();
+  expect(field).toHaveFocus();
+  expect(field.readOnly).toBe(true);
+  const selected = () => field.value.slice(field.selectionStart, field.selectionEnd);
+  expect(selected()).toBe(writeText.mock.calls[0]![0]);
+  expect(JSON.parse(selected())).toEqual({
+    extractionEngine: 'stage0-fallback', fallbackReason: 'http_503', latencyMs: expect.any(Number),
+    intent: 'new_deal', financialMathVerified: true, istDeadlineResolved: false, sha256SealReady: false,
+  });
+  field.setSelectionRange(0, 0);
+  fireEvent.click(field);
+  expect(selected()).toBe(field.value);
+  fireEvent.click(copy);
+  await screen.findByText('Audit copied');
+  expect(field).not.toBeInTheDocument();
+});
+
 it('includes the failed request in fallback latency and reports actual local parser output', async () => {
   const { fetcher } = await mount();
   let now = 10;
