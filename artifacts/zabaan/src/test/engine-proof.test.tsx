@@ -157,6 +157,8 @@ it.each(['on-device', 'cloud-only', 'unavailable'])(
     await act(async () => state.startRecording());
     if (support === 'on-device') {
       expect(start).toHaveBeenCalledWith(true);
+      expect(state.voiceStatus).toBe('listening');
+      expect(toggle).toBeDisabled();
       act(() => mic.onresult?.({ results: [[{ transcript: text }]] }));
       expect(state.liveTranscript).toBe(text);
       await act(async () => state.stopRecording());
@@ -171,15 +173,28 @@ it.each(['on-device', 'cloud-only', 'unavailable'])(
     expect(getUserMedia).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
 
+    expect(toggle).toBeEnabled();
     fireEvent.click(toggle);
     expect(toggle).not.toBeChecked();
-    fetcher.mockResolvedValueOnce(Response.json({ transcript: '' }));
+    let finishTranscription!: (response: Response) => void;
+    fetcher.mockReturnValueOnce(new Promise<Response>(resolve => {
+      finishTranscription = resolve;
+    }));
     await act(async () => state.startRecording());
     expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(state.voiceStatus).toBe('listening');
+    expect(toggle).toBeDisabled();
     await act(async () => state.stopRecording());
     expect(fetcher).toHaveBeenCalledWith(expect.stringMatching(/api\/transcribe$/),
       expect.objectContaining({ method: 'POST', body: expect.any(FormData) }));
     expect(fetcher.mock.calls[0]![1].body.get('audio').size).toBe(512);
+    expect(state.voiceStatus).toBe('transcribing');
+    expect(toggle).toBeDisabled();
+    await act(async () => finishTranscription(Response.json({ transcript: '' })));
+    expect(state.voiceStatus).toBe('idle');
+    expect(toggle).toBeEnabled();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
   },
 );
 
