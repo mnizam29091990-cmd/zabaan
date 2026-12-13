@@ -2,13 +2,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest';
 import { ZabaanProvider, useZabaan } from '@/context/zabaan-context';
 import { EngineProofDrawer } from '@/components/engine-proof';
+import { TextFallback } from '@/components/app-overlays';
 import { extractDealWithCloud, EXTRACT_DEAL_TIMEOUT_MS } from '@/lib/voiceClient';
 
 const text = 'Painting total 22000 advance 5000 balance 17000';
 let state: ReturnType<typeof useZabaan>;
 function Probe() {
   state = useZabaan();
-  return <EngineProofDrawer />;
+  return <><EngineProofDrawer /><TextFallback /></>;
 }
 async function mount() {
   const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ provider: 'sarvam', cloudSttAvailable: true, cloudTtsAvailable: true }));
@@ -85,6 +86,73 @@ it('bypasses all API calls for offline turns and resets on a fresh mount without
   expect(state.offline).toBe(false);
   expect(state.proof).toBeNull();
 });
+
+it.each(['on-device', 'cloud-only', 'unavailable'])(
+  'keeps offline voice private with %s recognition and restores cloud uploads when switched off',
+  async support => {
+    const start = vi.fn();
+    let mic: Recognition;
+    class Recognition {
+      declare processLocally?: boolean;
+      onresult?: (event: { results: { transcript: string }[][] }) => void;
+      constructor() {
+        mic = this;
+        if (support === 'on-device') this.processLocally = false;
+      }
+      start() { start(this.processLocally); }
+      stop() {}
+    }
+    vi.stubGlobal('SpeechRecognition', support === 'on-device' ? Recognition : undefined);
+    vi.stubGlobal('webkitSpeechRecognition', support === 'cloud-only' ? Recognition : undefined);
+
+    const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [] });
+    vi.stubGlobal('navigator', Object.create(navigator, { mediaDevices: { value: { getUserMedia } } }));
+    vi.stubGlobal('MediaRecorder', class {
+      static isTypeSupported() { return true; }
+      state = 'inactive';
+      ondataavailable?: (event: { data: Blob }) => void;
+      onstop?: () => void;
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob([new Uint8Array(512)]) });
+        this.onstop?.();
+      }
+    });
+
+    const { fetcher } = await mount();
+    fireEvent.click(screen.getByText('Engine Proof'));
+    const toggle = screen.getByRole('switch');
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    await act(async () => state.startRecording());
+    if (support === 'on-device') {
+      expect(start).toHaveBeenCalledWith(true);
+      act(() => mic.onresult?.({ results: [[{ transcript: text }]] }));
+      expect(state.liveTranscript).toBe(text);
+      await act(async () => state.stopRecording());
+      expect(state.terms?.totalAmount).toBe(22000);
+      expect(state.proof?.fallbackReason).toBe('manual_offline');
+    } else {
+      expect(start).not.toHaveBeenCalled();
+      expect(state.recording).toBe(false);
+      expect(screen.getByRole('dialog', { name: /Custom Text/ })).toBeVisible();
+      act(() => state.setFallback(false));
+    }
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    fetcher.mockResolvedValueOnce(Response.json({ transcript: '' }));
+    await act(async () => state.startRecording());
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    await act(async () => state.stopRecording());
+    expect(fetcher).toHaveBeenCalledWith(expect.stringMatching(/api\/transcribe$/),
+      expect.objectContaining({ method: 'POST', body: expect.any(FormData) }));
+    expect(fetcher.mock.calls[0]![1].body.get('audio').size).toBe(512);
+  },
+);
 
 it('distinguishes client timeout from provider timeout and drops arbitrary error details', async () => {
   vi.useFakeTimers();
