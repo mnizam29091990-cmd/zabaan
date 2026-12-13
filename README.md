@@ -1,99 +1,119 @@
 # Zabaan · మాట · ज़बान
 
-**Voice-first bilingual micro-contracts for India's informal workforce: speak a job deal in Telugu or Hinglish, and Zabaan audits it, locks it with a SHA-256 proof, and tracks UPI milestone payments, all on-device.**
+**Voice-first bilingual micro-contracts for India's informal workforce: speak a messy deal in Telugu, Tenglish, Hindi, or Hinglish—Zabaan audits loopholes aloud, locks a tamper-evident SHA-256 receipt, and generates milestone UPI QR codes.**
 
-Built for the **Scaler × Wispr Flow "India Runs on Voice"** hackathon.
+Built for the **Scaler × Wispr Flow "India Runs on Voice"** Finale.
 
-**Live demo:** https://zabaanapp.replit.app/
-
----
-
-## Docker Quickstart: one command
-
-```sh
-git clone https://github.com/mnizam29091990-cmd/zabaan.git && cd zabaan && docker compose up --build
-```
-
-Then open **http://localhost:3000**.
-
-- **Zero API keys.** No LLM or payment gateway keys; voice uses the browser's speech provider.
-- **Zero `.env` setup.** No environment variables are required.
-- **Zero login, zero backend, zero database.** Everything runs in the browser; deals are stored in `localStorage`.
-
-Works on Linux, Windows and macOS (Intel and Apple Silicon) with Docker Desktop or Docker Engine + Compose v2.
-
-> Live microphone input uses the browser's built-in Web Speech API. Use **Chrome or Edge** on `localhost` (or HTTPS). Microphone access is blocked on plain `http://` LAN IPs. The 1-tap demos work everywhere.
+- **Live Demo:** https://zabaanlive.replit.app
+- **Fallback Mirror:** https://zabaanvoice.replit.app
 
 ---
 
-## 30-second judge walkthrough
+## What We Built Ourselves (Beyond APIs)
 
-1. **Speak or tap.** On the home screen, tap anywhere on a full-width **Job-Site Demo** card (e.g. *Vijayawada painting*). A one-second transcript/waveform preview opens the audit without waiting for speech playback. **More demos** cycles between Vijayawada/Guntur and Hyderabad/Warangal. You can also press the mic and say a deal in Telugu-English or Hinglish (e.g. *"Ramesh garu, 2BHK painting, total 22,000, advance 5,000"*).
-2. **Watch the audit catch the loophole.** The deterministic rules engine flags what's missing, such as who supplies materials or milestones that don't add up to the total. It reads the gap back to you in your language. **Lock stays disabled.**
-3. **Fix it with your voice.** Tap **Play 5-Sec Voice Fix**, or say the missing term. The audit turns **3/3 passed**.
-4. **Lock and prove it.** Tap **Both Parties Confirm**. On the Zabaan card:
-   - The lock time is shown in readable IST.
-   - Press **Verify Hash** to recompute SHA-256 on-device via `crypto.subtle` and see `✓ Cryptographically verified on-device (0 bytes altered)`.
-   - Open **Copy Hash & Verify** (the hash chip) or **Zero-Key Engine Inspector**, then **Simulate ₹1,000 Tamper**. The red mismatch warning compares two real SHA-256 digests; **Restore Original** returns to the verified state without changing the saved record.
-   - Press **Pay ₹… via UPI** on a milestone to get a **live UPI QR code**. Edit the UPI ID to your own, and the QR updates instantly. You can **Copy UPI ID**, **Open UPI App** on mobile, or **Mark Milestone Paid**.
-   - Press **Share on WhatsApp** for the bilingual receipt with timestamp and hash.
-   - **Download Receipt Card (PNG)** exports a 1080×1350 bilingual image, rendered locally with native Canvas.
-   - Use the top-bar **Saved (N)** pill to reopen deals after a refresh, see paid/pending milestones, or delete a saved copy with confirmation.
+Zabaan uses a **neuro-symbolic architecture**—AI handles messy regional speech and intent, while deterministic TypeScript handles every rupee, date, and cryptographic proof. **The LLM never computes money.**
+
+| Custom Component | What It Does |
+| --- | --- |
+| **Neuro-Symbolic Orchestrator** | Pairs Sarvam AI semantic extraction (`<₹0.01`/deal) with a strict schema validator and automatic circuit breaker |
+| **Deterministic 3-Point Audit Harness** | Catches missing materials, conflicting milestone math, and ambiguous IST deadlines aloud; auto-rebalances Step 02 edits and blocks locking until 3/3 checks pass |
+| **Zero-API `stage0-fallback` Engine** | Full offline deterministic parser + IST calendar resolver + browser Web Speech fallback—parses, audits, and seals deals at `₹0` API cost when 3G or cloud APIs fail |
+| **`Engine Proof` Live Telemetry Drawer** | Exposes active provider, latency, cost, canonical hash preimage, and a live **Simulate Offline (Zero-API Mode)** toggle for live verification |
+| **On-Device Web Crypto SHA-256 Seal** | Canonical deal payload + raw ISO timestamp hashed client-side via `crypto.subtle`, with a live **₹1,000 Tamper Simulator** |
+| **Free / Pro Receipt & UPI Exporter** | Native Canvas 1080×1350 bilingual WhatsApp PNG, PDF export, live editable `upi://pay` milestone QR, and Free (trade-sponsored) / Pro toggle with **unchanged SHA-256 hash** |
 
 ---
 
-## What's under the hood
+## 30-Second Judge Walkthrough
+
+1. **Speak or tap a deal.** Tap any **Job-Site Demo** card or press the mic and speak in Telugu, Tenglish, Hindi, Hinglish, or English (e.g., *"2BHK painting, total 22,000, advance 5,000, Sunday"*).
+2. **Hear the deterministic audit catch the loophole.** Zabaan flags missing materials ownership or math drift aloud in the deal's language and keeps **Lock** disabled until resolved.
+3. **Fix & rebalance live.** Speak the missing detail or edit a milestone in Step 02 (e.g., *"Make advance 6,000"*)—watch the deterministic harness rebalance milestones cleanly and pass **3/3 checks**.
+4. **Lock, verify, and prove non-wrapper depth.**
+   - Tap **Verify Hash** (`crypto.subtle` recomputes SHA-256 on-device) and run **Simulate ₹1,000 Tamper** to trigger the cryptographic mismatch alert.
+   - Toggle **Free (trade-sponsored) / Pro** on the locked card and confirm the **SHA-256 hash stays identical**.
+   - Open **`Engine Proof`** → inspect live telemetry → flip **Simulate Offline Mode ON** → parse, audit, and seal a deal with **zero API calls**.
+   - Generate a live **Milestone UPI QR**, **Share on WhatsApp**, or **Download Receipt Card (PNG)**.
+
+---
+
+## Architecture
 
 ```text
-+---------------------------+
-| Voice Capture             |
-| Web Speech + Web Audio    |
-+-------------+-------------+
-              |
-              v
-+---------------------------+
-| Deterministic Bilingual   |
-| Parser                    |
-+-------------+-------------+
-              |
-              v
-+---------------------------+
-| 3-Point Loophole Engine   |
-| Money / Materials / Date  |
-+-------------+-------------+
-              |
-              v
-+---------------------------+
-| Web Crypto SHA-256        |
-| Immutable payload + time  |
-+-------------+-------------+
-              |
-              v
-+------------------------------------+
-| Milestone UPI QR                   |
-| + WhatsApp / Canvas PNG Receipt    |
-+------------------------------------+
++--------------------------------------------------+
+| Voice Capture (Indic Voice + Wispr-Ready)        |
+| Sarvam AI + Zero-Key Web Speech Fallback         |
++------------------------+-------------------------+
+                         |
+                         v
++--------------------------------------------------+
+| Neuro-Symbolic Semantic Extract                  |
+| Sarvam 105B  ──(offline/failover)──>  Stage 0    |
++------------------------+-------------------------+
+                         |
+                         v
++--------------------------------------------------+
+| Deterministic 3-Point Audit Harness              |
+| Milestone Math · Materials Ownership · IST Dates |
++------------------------+-------------------------+
+                         |
+                         v
++--------------------------------------------------+
+| On-Device Web Crypto SHA-256 Seal                |
+| Canonical Payload + Timestamp + Tamper Verify    |
++------------------------+-------------------------+
+                         |
+                         v
++--------------------------------------------------+
+| Milestone UPI QR · WhatsApp PNG / PDF Receipt    |
++--------------------------------------------------+
 ```
 
-| Piece | How |
+| Layer | Implementation |
 | --- | --- |
-| Voice capture | Browser Web Speech API (`te-IN` / `hi-IN`), with a text fallback |
-| Live waveform | Web Audio `AudioContext` + `AnalyserNode`; CSS fallback if mic access is unavailable. All visualizer tracks are released on Stop |
-| Deal parsing + audit | Deterministic TypeScript rules engine with no LLM: same words always give the same result |
-| Proof | Canonical payload (raw ISO timestamp included) → SHA-256 via Web Crypto |
-| Payments | Standard `upi://pay` deep links + client-side QR (`qrcode.react`). Payment status is self-reported, not bank-verified |
-| Storage | `localStorage` only |
-| Stack | React 19, Vite, TanStack Router, Tailwind CSS, Vitest |
+| Voice & ASR | Sarvam AI (`te-IN` / `hi-IN` / `en-IN`), Wispr Flow dictation-ready input, browser Web Speech fallback |
+| Live Waveform | Web Audio `AudioContext` + `AnalyserNode` with CSS fallback and automatic track release |
+| Parsing & Audit | Hybrid Sarvam semantic extract + deterministic TypeScript rules engine & `stage0-fallback` |
+| Cryptographic Proof | Canonical JSON payload + ISO timestamp → on-device SHA-256 (`crypto.subtle`) |
+| Payments & Sharing | Standard `upi://pay` deep links + live QR (`qrcode.react`), WhatsApp share, Canvas PNG/PDF export |
+| Persistence | Client-side `localStorage` (`Saved (N)` history with milestone status tracking) |
+| Stack | React 19, TypeScript, Vite, TanStack Router, Tailwind CSS, Vitest |
+
+---
 
 ## How Wispr Flow Powered the Build
 
-Wispr Flow was the creator's **voice-first dictation workflow during development**, not a runtime API or SDK dependency. Architecture specifications, prompt iterations, natural Tenglish/Hinglish job-site phrasing (such as “lopala”, “ayyaka”, “maadhi”, “garidhi” and comma-led contractor names), and real-world test scenarios were dictated directly into the IDE and Replit. This helped test and refine the deterministic parser and loophole checks at speaking speed. Judges need no Wispr Flow account or key to run Zabaan.
+Wispr Flow powered the creator's **voice-first dictation workflow during development** and remains natively supported for fast multi-accent dictation into Zabaan's parser. Architecture specs, prompt iterations, authentic Tenglish/Hinglish job-site phrasing (*"lopala"*, *"ayyaka"*, *"maadhi"*, *"garidhi"*), and off-script trade test cases were dictated at speaking speed directly into the IDE and Replit. Judges need **no Wispr Flow account or API key** to run Zabaan.
+
+---
+
+## Quickstart (Zero-Key Offline Boot Supported)
+
+Zabaan boots cleanly with **zero API keys and zero `.env` setup**—if `SARVAM_API_KEY` is omitted, it automatically runs on browser Web Speech + the local `stage0-fallback` deterministic engine. Set `SARVAM_API_KEY` in your environment to enable cloud Sarvam Indic ASR/extraction.
+
+### Option 1: Docker (One Command)
+
+```sh
+git clone [https://github.com/mnizam29091990-cmd/zabaan.git](https://github.com/mnizam29091990-cmd/zabaan.git) && cd zabaan && docker compose up --build
+```
+
+Open **http://localhost:3000** (use Chrome or Edge on `localhost` or HTTPS for live microphone access).
+
+### Option 2: Local Development (Node.js 22+ & pnpm 10)
+
+```sh
+pnpm install
+pnpm --filter @workspace/zabaan run dev       # dev server on http://localhost:3000
+pnpm --filter @workspace/zabaan test          # full automated test suite
+pnpm --filter @workspace/zabaan run build     # production build → artifacts/zabaan/dist/public
+node artifacts/zabaan/server/serve.mjs        # serve production build on http://localhost:3000
+```
+
+---
 
 ## Verification
 
-**382 passing tests**, covering shared compact dialogs, demo switching and timer-driven previews, native Telugu/Hindi normalization, currency parsing and exclusions, milestone inference and explicit mismatches, voice-fix merging, inline audit edits, TTS fallback, mic lifecycle, tamper detection, saved-deal persistence/deletion, receipts, and UPI behavior.
-
-From the repository root:
+**468+ passing automated tests** covering open-trade parsing, bare-fare & single-payment deals, Step 02 milestone rebalancing, Telugu/Tenglish/Hindi/Hinglish normalization, voice-fix merging, lock-refusal guardrails, offline `stage0-fallback` parity, Free/Pro hash invariance, tamper detection, saved-deal persistence, UPI QR updates, and receipt export.
 
 ```sh
 pnpm install
@@ -101,25 +121,3 @@ pnpm test
 pnpm run typecheck
 PORT=3000 BASE_PATH=/ pnpm run build
 ```
-
-The root build checks all workspace packages. The port/base-path values above are defaults for the separate design-preview workspace; they are not API keys or `.env` setup. To build only Zabaan, with no environment configuration:
-
-```sh
-cd artifacts/zabaan
-pnpm test
-pnpm run build
-```
-
-## Development without Docker
-
-Requires Node.js 22+ and pnpm 10 (`corepack enable`).
-
-```sh
-pnpm install
-pnpm --filter @workspace/zabaan run dev       # dev server on http://localhost:3000
-pnpm --filter @workspace/zabaan test          # unit + flow tests
-pnpm --filter @workspace/zabaan run build     # production build → artifacts/zabaan/dist/public
-node artifacts/zabaan/server/serve.mjs        # serve the build on http://localhost:3000
-```
-
-The app lives in `artifacts/zabaan` inside a pnpm workspace.
