@@ -5,7 +5,7 @@ import { demoScenarios } from '@/data/demoScenarios';
 import { parseTranscript, englishSummary, editDraft, detectVoiceLockCommand, type DraftPatch } from '@/lib/parser';
 import { canLock, isMicCheck } from '@/lib/rulesEngine';
 import { canonicalPayload, sha256 } from '@/lib/cryptoHash';
-import { generateReceiptArtifact } from '@/lib/receipt';
+import type { ReceiptTier } from '@/lib/sponsorMatcher';
 import {
   confirmationChime,
   localeFor,
@@ -42,6 +42,7 @@ const EMPTY_DEAL_MESSAGE = "Didn't catch the deal. Speak the job and amount clea
 const savedSchema = z.array(
   z.object({
     id: z.string(),
+    tradeInferred: z.boolean().optional(),
     transcript: z.string(),
     timestamp: z.string(),
     hash: z.string(),
@@ -88,6 +89,8 @@ const savedSchema = z.array(
 );
 
 interface ZabaanState {
+  tier: ReceiptTier;
+  setTier: (tier: ReceiptTier) => void;
   language: Language;
   setLanguage: (value: Language) => void;
   trade: Trade;
@@ -145,6 +148,10 @@ function stopStreamTracks(stream: MediaStream | null) {
 
 export function ZabaanProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>('tenglish');
+  const [tier, setTier] = useState<ReceiptTier>('Free');
+  // Stage 0 can infer a trade from free text or inherit a UI default. Neither is explicit.
+  const selectedTrade = useRef<Trade | null>(null);
+  const explicitTrade = useRef<Trade | null>(null);
   const [trade, setTrade] = useState<Trade>('Painting');
   const [terms, setTerms] = useState<DealTerms | null>(null);
   const [transcript, setTranscript] = useState('');
@@ -348,6 +355,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
       const hash = await sha256(payload);
       const deal: SavedDeal = {
         id: hash.slice(0, 16),
+        ...(explicitTrade.current !== termsToLock.trade ? { tradeInferred: true } : {}),
         terms: termsToLock,
         transcript: transcriptToLock,
         timestamp,
@@ -358,7 +366,6 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
       if (persist([deal, ...savedRef.current])) {
         setLocked(deal);
         if (options?.speakConfirmation) {
-          void generateReceiptArtifact(deal).catch(() => {});
           const prompt = voiceLockConfirmation(termsToLock, activeLanguage, options.detectedLanguage);
           if (!offline) void speak(prompt.text, prompt.locale, prompt.fallback);
         }
@@ -427,6 +434,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     const draft = draftRef.current;
     const previous = draft && !isMicCheck(draft) ? draft : undefined;
     const next = parseTranscript(text, trade, previous);
+    if (!previous) explicitTrade.current = selectedTrade.current;
     const voiceLockRequested = detectVoiceLockCommand(text);
     setProof(snapshot(start, 'stage0-fallback', reason, localIntent(next, previous, voiceLockRequested), next));
     applyParsedTerms(text, next, previous, detectedLanguage, voiceLockRequested);
@@ -511,6 +519,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
           extraction.deal.voiceLockRequested === true ||
           extraction.deal.utteranceIntent === 'lock_command' ||
           detectVoiceLockCommand(trimmed);
+        if (extraction.deal.trade !== 'other') explicitTrade.current = next.trade;
+        else if (!previous) explicitTrade.current = selectedTrade.current;
         record(next);
         applyParsedTerms(trimmed, next, previous, detectedLanguage, voiceLockRequested);
         return;
@@ -559,6 +569,7 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
     setLocked(null);
     setLanguage(scenario.language);
     setTrade(scenario.trade);
+    explicitTrade.current = scenario.trade;
     setDemo(scenario);
     transcriptRef.current = scenario.spoken;
     setTranscript(scenario.spoken);
@@ -914,6 +925,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
   }
 
   function newDeal() {
+    selectedTrade.current = null;
+    explicitTrade.current = null;
     cancelDemoPreview();
     abortRecording();
     stopAudio();
@@ -976,7 +989,8 @@ export function ZabaanProvider({ children }: { children: ReactNode }) {
         language,
         setLanguage,
         trade,
-        setTrade,
+        tier, setTier,
+        setTrade: value => { selectedTrade.current = value; setTrade(value); },
         terms,
         transcript,
         english,

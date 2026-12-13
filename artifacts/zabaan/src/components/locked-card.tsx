@@ -1,3 +1,4 @@
+import { ReceiptFooter, ReceiptTierControl } from './receipt-tier';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -40,7 +41,7 @@ import { downloadReceipt, generateReceiptArtifact, receiptFilename } from '@/lib
 type HashCheck = 'idle' | 'checking' | 'verified' | 'altered' | 'unavailable';
 
 export function LockedCard() {
-  const { locked, newDeal, advanceMilestone, setMilestoneStatus } = useZabaan();
+  const { locked, tier, newDeal, advanceMilestone, setMilestoneStatus } = useZabaan();
   const [proofOpen, setProofOpen] = useState(false);
   const [tamperOpen, setTamperOpen] = useState(false);
   const [verification, setVerification] = useState('');
@@ -52,8 +53,10 @@ export function LockedCard() {
   const [ownerPromptVisible, setOwnerPromptVisible] = useState(false);
   const ownerInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string>('');
+  const [preview, setPreview] = useState<{ deal: typeof locked; tier: typeof tier; file: File; url: string } | null>(null);
+  const current = preview?.deal === locked && preview.tier === tier ? preview : null;
+  const receiptFile = current?.file;
+  const receiptPreviewUrl = current?.url;
   const [exportError, setExportError] = useState('');
 
   useEffect(() => {
@@ -68,34 +71,22 @@ export function LockedCard() {
     let createdUrl = '';
     setExportError('');
 
-    generateReceiptArtifact(locked)
+    generateReceiptArtifact(locked, tier)
       .then((artifact) => {
         if (!active) {
           URL.revokeObjectURL(artifact.previewUrl);
           return;
         }
         createdUrl = artifact.previewUrl;
-        setReceiptFile(artifact.file);
-        setReceiptPreviewUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return artifact.previewUrl;
-        });
+        setPreview({ deal: locked, tier, file: artifact.file, url: createdUrl });
       })
-      .catch(() => {
-        if (active) {
-          setReceiptFile(null);
-          setReceiptPreviewUrl((prev) => {
-            if (prev) URL.revokeObjectURL(prev);
-            return '';
-          });
-        }
-      });
+      .catch(() => { if (active) setPreview(null); });
 
     return () => {
       active = false;
       if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [locked]);
+  }, [locked, tier]);
 
   if (!locked) return null;
 
@@ -178,11 +169,11 @@ export function LockedCard() {
       });
   }
 
-  async function handleFallbackDownload() {
+  async function handleFallbackDownload(format: 'png' | 'pdf' = 'png') {
     if (!locked) return;
     setExportError('');
     try {
-      await downloadReceipt(locked);
+      await downloadReceipt(locked, tier, format);
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Receipt export failed. Please try again.');
     }
@@ -385,6 +376,10 @@ export function LockedCard() {
           </p>
         </section>
 
+      </article>
+      <ReceiptFooter />
+      <section className="mt-4 overflow-hidden rounded-lg border bg-card">
+        <div className="px-4 py-3"><ReceiptTierControl /></div>
         {/* Pre-generated Receipt PNG Preview */}
         {receiptPreviewUrl && (
           <section className="border-t bg-card p-5">
@@ -399,7 +394,7 @@ export function LockedCard() {
             />
           </section>
         )}
-      </article>
+      </section>
 
       {/* Owner WhatsApp Number + Direct Sharing Actions */}
       <section className="mt-5 rounded-lg border bg-card p-3.5">
@@ -500,6 +495,9 @@ export function LockedCard() {
           </Button>
         )}
 
+        <Button type="button" variant="outline" className="mt-2 min-h-11 w-full text-xs" onClick={() => void handleFallbackDownload('pdf')}>
+          <Download /> Download PDF
+        </Button>
         {exportError && (
           <p role="alert" className="mt-2 text-xs text-destructive">
             {exportError}

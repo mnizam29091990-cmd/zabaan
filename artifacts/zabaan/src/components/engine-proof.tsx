@@ -1,3 +1,4 @@
+import { ReceiptTierControl } from './receipt-tier';
 import { useState } from 'react';
 import { CheckCircle2, CircleDashed, Copy, Cpu, ShieldCheck, WifiOff } from 'lucide-react';
 import { useZabaan } from '@/context/zabaan-context';
@@ -45,6 +46,7 @@ export function EngineProofDrawer() {
         <p className="mt-2 text-[11px] leading-4 text-muted-foreground">{pending ? 'Switch modes after the current turn finishes.' : 'Bypass cloud services for the next turns. Use Custom Text if on-device speech is unavailable. Resets on reload.'}</p>
         {offline && <div role="status" className="mt-3 flex items-center gap-2 rounded-md bg-amber-50 p-2 text-[11px] font-semibold text-amber-900"><WifiOff size={14} />Offline Zero-API Simulation Active</div>}
       </section>
+      <ReceiptTierControl />
       {proof ? <>
         <dl className="divide-y rounded-xl border bg-card px-4 text-xs [&>div]:flex [&>div]:flex-wrap [&>div]:items-center [&>div]:justify-between [&>div]:gap-2 [&>div]:py-3 [&_dd]:font-mono [&_dd]:font-semibold [&_dt]:text-muted-foreground">
           <div><dt>Active Engine</dt><dd>{proof.extractionEngine}</dd></div>

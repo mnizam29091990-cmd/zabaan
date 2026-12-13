@@ -1,3 +1,5 @@
+import { receiptFooter, type ReceiptTier } from './sponsorMatcher';
+import { receiptPdf } from './receiptPdf';
 import { nativeSummary } from '@/lib/bilingual';
 import { displayScope, formatIST } from '@/lib/display';
 import { formatDeadlineDisplay } from '@/lib/deadlineResolver';
@@ -18,7 +20,7 @@ async function waitForFonts(timeoutMs = 1500): Promise<void> {
  ]);
 }
 
-export async function renderReceipt(deal: SavedDeal): Promise<HTMLCanvasElement> {
+export async function renderReceipt(deal: SavedDeal, tier: ReceiptTier = 'Free'): Promise<HTMLCanvasElement> {
  await waitForFonts(1500);
  const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1350;
  const ctx = canvas.getContext('2d');
@@ -74,7 +76,12 @@ export async function renderReceipt(deal: SavedDeal): Promise<HTMLCanvasElement>
  });
  wrap(`Locked: ${formatIST(deal.timestamp)}`);
  const totalHeight = rows.reduce((sum, row) => sum + (row.gap ?? 46), 0);
- const scale = Math.min(1, 950 / totalHeight);
+ const footer = receiptFooter(deal, tier);
+ const padding = footer.label ? 24 : 18;
+ const footerHeight = 2 * padding + (footer.label ? 66 : 34);
+ const footerTop = canvas.height - 30 - footerHeight;
+ const sealTop = footerTop - 112;
+ const scale = Math.min(1, (sealTop - 245 - 24) / totalHeight);
  ctx.save(); ctx.translate(60, 245); ctx.scale(scale, scale);
  let y = 0;
  for (const row of rows) {
@@ -85,10 +92,21 @@ export async function renderReceipt(deal: SavedDeal): Promise<HTMLCanvasElement>
   y += row.gap ?? 46;
  }
  ctx.restore();
- ctx.fillStyle = '#0E7C4D'; ctx.fillRect(60, 1230, 960, 2);
- ctx.font = `bold 24px ${fonts}`; ctx.fillText(`SHA-256 · ${deal.hash.slice(0, 28)}…`, 60, 1273);
+ ctx.fillStyle = '#0E7C4D'; ctx.fillRect(60, sealTop, 960, 2);
+ ctx.font = `bold 24px ${fonts}`; ctx.fillText(`SHA-256 · ${deal.hash.slice(0, 28)}…`, 60, sealTop + 42, 960);
  ctx.fillStyle = '#59655F'; ctx.font = `20px ${fonts}`;
- ctx.fillText('On-device integrity proof · Payment status is self-reported.', 60, 1311);
+ ctx.fillText('On-device integrity proof · Payment status is self-reported.', 60, sealTop + 80, 960);
+ ctx.fillStyle = '#DADFD9'; ctx.fillRect(60, footerTop, 960, footerHeight);
+ ctx.fillStyle = '#FFFFFF'; ctx.fillRect(62, footerTop + 2, 956, footerHeight - 4);
+ const left = 60 + padding;
+ const available = 960 - 2 * padding;
+ if (footer.label) {
+  ctx.fillStyle = '#59655F'; ctx.font = `bold 18px ${fonts}`;
+  ctx.fillText(footer.label, left, footerTop + padding + 18, available);
+ }
+ ctx.fillStyle = footer.label ? '#25312C' : '#0E7C4D';
+ ctx.font = `bold 24px ${fonts}`;
+ ctx.fillText(footer.text, left, footerTop + footerHeight - padding - 8, available);
  return canvas;
 }
 
@@ -99,8 +117,8 @@ export interface ReceiptArtifact {
  filename: string;
 }
 
-export async function generateReceiptArtifact(deal: SavedDeal): Promise<ReceiptArtifact> {
- const canvas = await renderReceipt(deal);
+export async function generateReceiptArtifact(deal: SavedDeal, tier: ReceiptTier = 'Free'): Promise<ReceiptArtifact> {
+ const canvas = await renderReceipt(deal, tier);
  const blob = await new Promise<Blob>((resolve, reject) =>
   canvas.toBlob(value => (value ? resolve(value) : reject(new Error('PNG export failed.'))), 'image/png'),
  );
@@ -110,8 +128,11 @@ export async function generateReceiptArtifact(deal: SavedDeal): Promise<ReceiptA
  return { blob, file, previewUrl, filename };
 }
 
-export async function downloadReceipt(deal: SavedDeal) {
- const { previewUrl, filename } = await generateReceiptArtifact(deal);
+export async function downloadReceipt(deal: SavedDeal, tier: ReceiptTier = 'Free', format: 'png' | 'pdf' = 'png') {
+ const { previewUrl, filename } = format === 'pdf'
+  ? { previewUrl: URL.createObjectURL(await receiptPdf(await renderReceipt(deal, tier))),
+      filename: receiptFilename(deal.terms.contractorName).slice(0, -4) + '.pdf' }
+  : await generateReceiptArtifact(deal, tier);
  const link = document.createElement('a'); link.href = previewUrl; link.download = filename;
  document.body.appendChild(link); link.click(); link.remove();
  window.setTimeout(() => URL.revokeObjectURL(previewUrl), 1000);
